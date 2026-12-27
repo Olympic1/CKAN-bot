@@ -42,7 +42,7 @@ function fakeCommand(name: string, scope: Command['scope'], execute: Command['ex
 }
 
 /** Runs a command against a minimal fake of a Discord interaction. */
-async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean; form?: Record<string, string>; button?: boolean; subcommand?: string; admin?: boolean; userSend?: () => Promise<void> } = {}) {
+async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean; form?: Record<string, string>; button?: boolean; tooFast?: boolean; subcommand?: string; admin?: boolean; userSend?: () => Promise<void> } = {}) {
   const sent: { method: string; payload: unknown }[] = [];
   const errors: string[] = [];
   const searched: IssueQuery[] = [];
@@ -57,7 +57,8 @@ async function run(commandName: string, available: readonly Command[], options: 
     commandName,
     customId: commandName,
     fields: { getTextInputValue: (id: string) => options.form?.[id] ?? '' },
-    user: { displayName: 'Jeb_', send: options.userSend ?? record('dm') },
+    applicationId: '567890123456789012',
+    user: { id: '678901234567890123', displayName: 'Jeb_', send: options.userSend ?? record('dm') },
     guild: { channels: { cache: new Map([[SUPPORT, {}]]) } },
     channel: { isSendable: () => true, send: record('send') },
     appPermissions: { has: () => true },
@@ -86,6 +87,7 @@ async function run(commandName: string, available: readonly Command[], options: 
     database,
     logger: { debug() {}, info() {}, warn() {}, error: message => void errors.push(message) },
     commands: available,
+    limiter: { allow: () => !options.tooFast },
     mods: { all: async () => mods, details: async () => ({ metadata: undefined, downloads: undefined, spaceDock: undefined }), downloads: async () => ({ Small: 5, Big: 1000 }) },
     issues: {
       search: async query => { searched.push(query); return found; },
@@ -309,4 +311,17 @@ test('tickets about the bot only look at its own repository', async () => {
   const { searched, text } = await run('ticket:botbug', commands, { form: { title: 'Wrong version shown', 'what-happened': 'Old' } });
   assert.equal(searched[0]?.repository, 'CKAN-bot');
   assert.match(text, /github\.com\/Olympic1\/CKAN-bot\/issues\/new/);
+});
+
+test('/invite only asks for the commands, not for access to the server', async () => {
+  const { sent } = await run('invite', commands, { guildId: OTHER });
+  const { searchParams } = new URL((sent[0]?.payload as { embeds: EmbedBuilder[] }).embeds[0]?.toJSON().url ?? '');
+  assert.deepEqual(Object.fromEntries(searchParams), { client_id: '567890123456789012', scope: 'applications.commands' });
+});
+
+test('someone who goes too fast has to wait, but never loses a completed form', async () => {
+  const { sent, text } = await run('stats', commands, { tooFast: true });
+  assert.equal(sent.length, 1);
+  assert.match(text, /too fast/);
+  assert.match((await run('ticket:bug', commands, { tooFast: true, form: { title: 'Test' } })).text, /open your ticket/);
 });

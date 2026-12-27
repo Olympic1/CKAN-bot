@@ -1,0 +1,36 @@
+name: Check
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: yarn install --frozen-lockfile
+      - run: yarn typecheck
+      - run: yarn lint
+      - run: yarn test
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check compose.yaml
+        run: touch .env && docker compose config --quiet
+      - run: docker build --tag ckan-bot .
+      - name: Start without a valid token
+        run: |
+          output=$(docker run --rm --env DISCORD_TOKEN=invalid --env HOME_GUILD_ID=123456789012345678 ckan-bot 2>&1 || true)
+          echo "$output"
+          # Reaching the login means that the code, the packages and the database work.
+          grep --quiet "An invalid token was provided" <<< "$output"

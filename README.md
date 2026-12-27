@@ -9,6 +9,7 @@ A Discord bot for [CKAN](https://github.com/KSP-CKAN/CKAN), the mod manager for 
 * `/stats` - Show some numbers about CKAN, its mods and GitHub.
 * `/ticket` - Get help with reporting a problem or sharing an idea on GitHub, about CKAN, its mods or this bot. Only on the servers in `HOME_GUILD_ID`.
 * `/welcome` - Preview the welcome message, or post a button that shows it. Only for members who can manage the server.
+* `/invite` - Add the commands of this bot to your own server.
 * `/ping` - Check whether the bot is responding.
 
 The bot also announces new releases, prereleases and development builds of CKAN in the channel set by `RELEASE_CHANNEL_ID`.
@@ -19,6 +20,9 @@ Messages of the NetKAN bot in `NETKAN_CHANNEL_ID` are grouped by problem, explai
 
 Errors, such as an expired GitHub token, are reported in the channel set by `ALERT_CHANNEL_ID`. Preferably use a private channel.
 
+## Adding the commands to your own server
+Use `/invite` on a server that has the commands. This adds the general commands only: the bot does not join your server, so it can not read messages there. See the [terms of service](TERMS.md) and the [privacy statement](PRIVACY.md).
+
 ## Running the bot
 Requires Node.js 24 or later. There is no build step, Node runs the TypeScript files directly.
 
@@ -27,10 +31,14 @@ Requires Node.js 24 or later. There is no build step, Node runs the TypeScript f
 3. Run `yarn deploy` to register the commands on the servers in `HOME_GUILD_ID`. Repeat this whenever a command is added or its description or options change.
 4. Run `yarn start`, or `yarn dev` to restart on every change.
 
-`yarn deploy --global` publishes the general commands to every server that installs the bot.
+`yarn deploy --global` publishes the general commands to every server that installs the bot. To make that possible for others, turn on **Public Bot** in the Discord Developer Portal.
+
+To run the bot permanently, see [Hosting the bot](docs/HOSTING.md).
 
 ## Development
-Run `yarn typecheck`, `yarn lint` and `yarn test` before committing.
+Run `yarn typecheck`, `yarn lint` and `yarn test` before committing. GitHub does the same for every push.
+
+The `yarn.lock` in this repository is used for the Docker image and by GitHub. After changing the dependencies in a Yarn workspace, update it by running `yarn install` in a copy of `package.json` and `yarn.lock` outside of the workspace.
 
 The code of the previous, unfinished version is available under the `legacy` tag.
 

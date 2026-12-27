@@ -11,6 +11,7 @@ import { lockInstance } from './instance-lock.ts';
 import { handleInteraction } from './interactions.ts';
 import { createLogger } from './logger.ts';
 import { startNetkanDigest } from './netkan-digest.ts';
+import { RateLimiter } from './rate-limiter.ts';
 import { startReleaseAnnouncer } from './release-announcer.ts';
 import { IssueSource } from './sources/issues.ts';
 import { ModSource } from './sources/mods.ts';
@@ -28,7 +29,8 @@ async function main(): Promise<void> {
   const mods = new ModSource(githubFetch);
   const issues = new IssueSource(githubFetch);
   const releases = new ReleaseSource(githubFetch);
-  const context: Context = { config, database, logger, commands, mods, issues, releases };
+  const limiter = new RateLimiter(5, 20_000);
+  const context: Context = { config, database, logger, commands, limiter, mods, issues, releases };
 
   const client = new Client({
     // Discord refuses the connection if these are not enabled in the Developer Portal, so only ask for them when needed.

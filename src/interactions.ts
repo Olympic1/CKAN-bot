@@ -24,6 +24,12 @@ export async function handleInteraction(interaction: Interaction, context: Conte
       return;
     }
 
+    // Everyone shares the limits of GitHub, so one user must not be able to use them up. A completed form is never refused.
+    if (!interaction.isModalSubmit() && !context.limiter.allow(interaction.user.id)) {
+      await replyPrivately(interaction, 'You are going too fast. Please try again in a moment.');
+      return;
+    }
+
     if (interaction.isModalSubmit()) await command.submit?.(interaction, context);
     else if (interaction.isButton()) await command.click?.(interaction, context);
     else await command.execute(interaction, context);
