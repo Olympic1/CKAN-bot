@@ -8,6 +8,10 @@ export interface Config {
   releaseChannelId: string | undefined;
   /** Where errors of the bot are reported. */
   alertChannelId: string | undefined;
+  /** Where members can ask for help, at most one channel per server. */
+  supportChannelIds: string[];
+  /** Whether new members receive a direct message. */
+  welcomeEnabled: boolean;
   /** Custom emoji for release messages, written like <:name:id>. */
   releaseEmoji: string | undefined;
   /** Raises GitHub's limit on the number of requests. */
@@ -23,7 +27,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const token = env['DISCORD_TOKEN']?.trim() ?? '';
   if (!token) problems.push('DISCORD_TOKEN is missing.');
 
-  const homeGuildIds = [...new Set((env['HOME_GUILD_ID'] ?? '').split(',').map(id => id.trim()).filter(Boolean))];
+  const homeGuildIds = splitList(env['HOME_GUILD_ID']);
   if (!homeGuildIds.length) problems.push('HOME_GUILD_ID is missing.');
   else if (!homeGuildIds.every(isDiscordId)) problems.push('HOME_GUILD_ID is not a valid Discord server ID, or a list of them separated by commas.');
 
@@ -32,6 +36,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 
   const alertChannelId = env['ALERT_CHANNEL_ID']?.trim() || undefined;
   if (alertChannelId && !isDiscordId(alertChannelId)) problems.push('ALERT_CHANNEL_ID is not a valid Discord channel ID.');
+
+  const supportChannelIds = splitList(env['SUPPORT_CHANNEL_ID']);
+  if (!supportChannelIds.every(isDiscordId)) problems.push('SUPPORT_CHANNEL_ID is not a valid Discord channel ID, or a list of them separated by commas.');
+
+  const welcomeEnabled = env['WELCOME_ENABLED']?.trim().toLowerCase() || 'false';
+  if (!['true', 'false'].includes(welcomeEnabled)) problems.push('WELCOME_ENABLED must be true or false.');
 
   const releaseEmoji = env['RELEASE_EMOJI']?.trim() || undefined;
   if (releaseEmoji && !/^<a?:\w+:\d{17,20}>$/.test(releaseEmoji)) problems.push('RELEASE_EMOJI must look like <:name:id>.');
@@ -48,11 +58,17 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     homeGuildIds,
     releaseChannelId,
     alertChannelId,
+    supportChannelIds,
+    welcomeEnabled: welcomeEnabled === 'true',
     releaseEmoji,
     githubToken: env['GITHUB_TOKEN']?.trim() || undefined,
     databasePath: env['DATABASE_PATH']?.trim() || 'data/ckan-bot.db',
     logLevel
   };
+}
+
+function splitList(value: string | undefined): string[] {
+  return [...new Set((value ?? '').split(',').map(id => id.trim()).filter(Boolean))];
 }
 
 function isDiscordId(value: string): boolean {

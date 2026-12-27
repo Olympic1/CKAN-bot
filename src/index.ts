@@ -14,6 +14,7 @@ import { startReleaseAnnouncer } from './release-announcer.ts';
 import { IssueSource } from './sources/issues.ts';
 import { ModSource } from './sources/mods.ts';
 import { ReleaseSource } from './sources/releases.ts';
+import { Welcomer } from './welcome.ts';
 
 async function main(): Promise<void> {
   const config = loadConfig(process.env);
@@ -29,7 +30,8 @@ async function main(): Promise<void> {
   const context: Context = { config, database, logger, commands, mods, issues, releases };
 
   const client = new Client({
-    intents: [GatewayIntentBits.Guilds],
+    // Discord refuses the connection if GuildMembers is not enabled in the Developer Portal, so only ask for it when needed.
+    intents: [GatewayIntentBits.Guilds, ...(config.welcomeEnabled ? [GatewayIntentBits.GuildMembers] : [])],
     // User-provided text must never be able to ping anyone.
     allowedMentions: { parse: [] }
   });
@@ -55,6 +57,11 @@ async function main(): Promise<void> {
     if (stopping) stopAnnouncer();
   });
   client.on(Events.InteractionCreate, interaction => void handleInteraction(interaction, context));
+  const welcomer = new Welcomer({ config, logger });
+  if (config.welcomeEnabled) {
+    client.on(Events.GuildMemberAdd, member => welcomer.joined(member));
+    client.on(Events.GuildMemberUpdate, (before, after) => welcomer.updated(before, after));
+  }
   client.on(Events.Warn, message => logger.warn(message));
   client.on(Events.Error, error => logger.error('Discord client error.', error));
 
@@ -64,6 +71,7 @@ async function main(): Promise<void> {
 
     logger.info('Shutting down.');
     stopAnnouncer();
+    welcomer.stop();
     await client.destroy();
     database.close();
     unlock();

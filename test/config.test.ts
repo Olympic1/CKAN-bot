@@ -10,6 +10,8 @@ test('applies defaults and trims values', () => {
     homeGuildIds: ['123456789012345678'],
     releaseChannelId: undefined,
     alertChannelId: undefined,
+    supportChannelIds: [],
+    welcomeEnabled: false,
     releaseEmoji: undefined,
     githubToken: undefined,
     databasePath: 'data/ckan-bot.db',
@@ -32,4 +34,9 @@ test('accepts several home servers, but only if all are valid', () => {
   assert.deepEqual(load('123456789012345678, 876543210987654321,123456789012345678,').homeGuildIds, ['123456789012345678', '876543210987654321']);
   assert.throws(() => load('123456789012345678,ckan'), /not a valid Discord server ID/);
   assert.throws(() => load(' , '), /HOME_GUILD_ID is missing/);
+});
+
+test('the welcome message is only enabled on purpose', () => {
+  assert.equal(loadConfig({ ...valid, WELCOME_ENABLED: 'True' }).welcomeEnabled, true);
+  assert.throws(() => loadConfig({ ...valid, WELCOME_ENABLED: 'yes' }), /must be true or false/);
 });

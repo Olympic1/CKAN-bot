@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { AttachmentBuilder, EmbedBuilder, Interaction, ModalBuilder } from 'discord.js';
+import { DiscordAPIError, MessageFlags, type AttachmentBuilder, type EmbedBuilder, type Interaction, type ModalBuilder } from 'discord.js';
 import type { Command, Context } from '../src/commands/command.ts';
 import { commands } from '../src/commands/index.ts';
 import { loadConfig } from '../src/config.ts';
@@ -13,6 +13,7 @@ import { parseDevelopmentBuild, parseReleases } from '../src/sources/releases.ts
 
 const HOME = '123456789012345678';
 const TEST_SERVER = '234567890123456789';
+const SUPPORT = '345678901234567890';
 const OTHER = '876543210987654321';
 
 const mods = parseStatuses(JSON.stringify({
@@ -41,7 +42,7 @@ function fakeCommand(name: string, scope: Command['scope'], execute: Command['ex
 }
 
 /** Runs a command against a minimal fake of a Discord interaction. */
-async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean; form?: Record<string, string> } = {}) {
+async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean; form?: Record<string, string>; button?: boolean; subcommand?: string; admin?: boolean; userSend?: () => Promise<void> } = {}) {
   const sent: { method: string; payload: unknown }[] = [];
   const errors: string[] = [];
   const searched: IssueQuery[] = [];
@@ -56,6 +57,12 @@ async function run(commandName: string, available: readonly Command[], options: 
     commandName,
     customId: commandName,
     fields: { getTextInputValue: (id: string) => options.form?.[id] ?? '' },
+    user: { displayName: 'Jeb_', send: options.userSend ?? record('dm') },
+    guild: { channels: { cache: new Map([[SUPPORT, {}]]) } },
+    channel: { isSendable: () => true, send: record('send') },
+    appPermissions: { has: () => true },
+    memberPermissions: { has: () => options.admin ?? false },
+    isButton: () => options.button ?? false,
     isModalSubmit: () => options.form !== undefined,
     showModal: record('showModal'),
     guildId: options.guildId ?? HOME,
@@ -63,9 +70,9 @@ async function run(commandName: string, available: readonly Command[], options: 
     client: { ws: { ping: -1 } },
     replied: false,
     deferred: false,
-    options: { getString: (name: string) => options.values ? options.values[name] ?? null : options.value ?? null, getFocused: () => options.value ?? '' },
+    options: { getSubcommand: () => options.subcommand, getString: (name: string) => options.values ? options.values[name] ?? null : options.value ?? null, getFocused: () => options.value ?? '' },
     isAutocomplete: () => options.typing ?? false,
-    isChatInputCommand: () => !options.typing && !options.form,
+    isChatInputCommand: () => !options.typing && !options.form && !options.button,
     deferReply: async () => { interaction.deferred = true; },
     respond: record('respond'),
     reply: record('reply'),
@@ -75,7 +82,7 @@ async function run(commandName: string, available: readonly Command[], options: 
 
   const database = new Database(':memory:');
   const context: Context = {
-    config: loadConfig({ DISCORD_TOKEN: 'token', HOME_GUILD_ID: `${HOME},${TEST_SERVER}` }),
+    config: loadConfig({ DISCORD_TOKEN: 'token', HOME_GUILD_ID: `${HOME},${TEST_SERVER}`, SUPPORT_CHANNEL_ID: `456789012345678901,${SUPPORT}` }),
     database,
     logger: { debug() {}, info() {}, warn() {}, error: message => void errors.push(message) },
     commands: available,
@@ -266,4 +273,34 @@ test('long answers are attached in full', async () => {
 test('forms are also limited to the home servers', async () => {
   const { text } = await run('ticket:bug', commands, { guildId: OTHER, form: { title: 'Test' } });
   assert.match(text, /only available on the CKAN server/);
+});
+
+test('/welcome button posts a button, and clicking it shows the text privately', async () => {
+  const { sent } = await run('welcome', commands, { subcommand: 'button' });
+  assert.equal(sent[0]?.method, 'send');
+  const customId = /"custom_id":"([^"]+)"/.exec(JSON.stringify(sent[0]?.payload))?.[1] ?? '';
+
+  const clicked = await run(customId, commands, { button: true });
+  assert.equal(clicked.sent[0]?.method, 'reply');
+  const { content, flags } = clicked.sent[0]?.payload as { content: string; flags: number };
+  assert.equal(flags, MessageFlags.Ephemeral);
+  assert.ok(content.includes('Discord, Jeb\\_!'));
+  assert.ok(content.includes(`<#${SUPPORT}>`));
+});
+
+test('/welcome preview sends a direct message, or explains why that failed', async () => {
+  const { sent } = await run('welcome', commands, { subcommand: 'preview' });
+  assert.deepEqual(sent.map(({ method }) => method), ['dm', 'editReply']);
+
+  const closed = await run('welcome', commands, {
+    subcommand: 'preview',
+    userSend: async () => { throw new DiscordAPIError({ code: 50007, message: 'Cannot send messages to this user' }, 50007, 403, 'POST', '', {}); }
+  });
+  assert.match(closed.text, /Allow direct messages/);
+  assert.deepEqual(closed.errors, []);
+});
+
+test('/help only lists management commands for people who can use them', async () => {
+  assert.doesNotMatch((await run('help', commands)).text, /\/welcome/);
+  assert.match((await run('help', commands, { admin: true })).text, /\/welcome/);
 });

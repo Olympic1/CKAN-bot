@@ -1,14 +1,14 @@
-import { MessageFlags, type AutocompleteInteraction, type ChatInputCommandInteraction, type Interaction, type ModalSubmitInteraction } from 'discord.js';
+import { MessageFlags, type AutocompleteInteraction, type ButtonInteraction, type ChatInputCommandInteraction, type Interaction, type ModalSubmitInteraction } from 'discord.js';
 import type { Context } from './commands/command.ts';
 
-type Respondable = ChatInputCommandInteraction | ModalSubmitInteraction;
+type Respondable = ButtonInteraction | ChatInputCommandInteraction | ModalSubmitInteraction;
 
 /** Runs the command that belongs to an interaction. Never throws. */
 export async function handleInteraction(interaction: Interaction, context: Context): Promise<void> {
   if (interaction.isAutocomplete()) return suggest(interaction, context);
-  if (!interaction.isChatInputCommand() && !interaction.isModalSubmit()) return;
+  if (!interaction.isChatInputCommand() && !interaction.isModalSubmit() && !interaction.isButton()) return;
 
-  const name = interaction.isModalSubmit() ? interaction.customId.split(':')[0] : interaction.commandName;
+  const name = interaction.isChatInputCommand() ? interaction.commandName : interaction.customId.split(':')[0];
   try {
     const command = context.commands.find(({ data }) => data.name === name);
 
@@ -25,6 +25,7 @@ export async function handleInteraction(interaction: Interaction, context: Conte
     }
 
     if (interaction.isModalSubmit()) await command.submit?.(interaction, context);
+    else if (interaction.isButton()) await command.click?.(interaction, context);
     else await command.execute(interaction, context);
   } catch (error) {
     context.logger.error(`Command /${name} failed.`, error);

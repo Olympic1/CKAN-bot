@@ -1,4 +1,4 @@
-import type { AutocompleteInteraction, ChatInputCommandInteraction, ModalSubmitInteraction, RESTPostAPIChatInputApplicationCommandsJSONBody } from 'discord.js';
+import type { AutocompleteInteraction, ButtonInteraction, ChatInputCommandInteraction, ModalSubmitInteraction, RESTPostAPIChatInputApplicationCommandsJSONBody } from 'discord.js';
 import type { Config } from '../config.ts';
 import type { Database } from '../database.ts';
 import type { Logger } from '../logger.ts';
@@ -26,4 +26,6 @@ export interface Command {
   autocomplete?(interaction: AutocompleteInteraction, context: Context): Promise<void>;
   /** Handles a form opened by this command. The ID of the form starts with the name of the command and a colon. */
   submit?(interaction: ModalSubmitInteraction, context: Context): Promise<void>;
+  /** Handles a button of this command. Its ID is written in the same way. */
+  click?(interaction: ButtonInteraction, context: Context): Promise<void>;
 }

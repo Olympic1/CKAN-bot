@@ -10,7 +10,9 @@ export const help: Command = {
 
   async execute(interaction, { commands, config }) {
     const isHome = interaction.guildId !== null && config.homeGuildIds.includes(interaction.guildId);
-    const available = commands.filter(command => isHome || command.scope === 'everywhere');
+    const available = commands
+      .filter(command => isHome || command.scope === 'everywhere')
+      .filter(({ data: { default_member_permissions: required } }) => !required || interaction.memberPermissions?.has(BigInt(required)));
 
     const embed = new EmbedBuilder()
       .setColor(0x117ea6)
