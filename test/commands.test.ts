@@ -6,6 +6,7 @@ import { commands } from '../src/commands/index.ts';
 import { loadConfig } from '../src/config.ts';
 import { Database } from '../src/database.ts';
 import { planDeployment } from '../src/deployment.ts';
+import { faqTopics } from '../src/faq.ts';
 import { handleInteraction } from '../src/interactions.ts';
 import { parseSearch, type IssueQuery } from '../src/sources/issues.ts';
 import { parseStatuses } from '../src/sources/mods.ts';
@@ -42,7 +43,7 @@ function fakeCommand(name: string, scope: Command['scope'], execute: Command['ex
 }
 
 /** Runs a command against a minimal fake of a Discord interaction. */
-async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean; form?: Record<string, string>; button?: boolean; message?: { content: string; url: string; attachments: { name: string }[] }; selected?: string; tooFast?: boolean; subcommand?: string; admin?: boolean; userSend?: () => Promise<void> } = {}) {
+async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean; form?: Record<string, string>; button?: boolean; message?: { content: string; url: string; attachments: { name: string }[] }; selected?: string; mentioned?: string; tooFast?: boolean; subcommand?: string; admin?: boolean; userSend?: () => Promise<void> } = {}) {
   const sent: { method: string; payload: unknown }[] = [];
   const errors: string[] = [];
   const searched: IssueQuery[] = [];
@@ -74,7 +75,7 @@ async function run(commandName: string, available: readonly Command[], options: 
     client: { ws: { ping: -1 } },
     replied: false,
     deferred: false,
-    options: { getSubcommand: () => options.subcommand, getString: (name: string) => options.values ? options.values[name] ?? null : options.value ?? null, getFocused: () => options.value ?? '' },
+    options: { getSubcommand: () => options.subcommand, getString: (name: string) => options.values ? options.values[name] ?? null : options.value ?? null, getUser: () => options.mentioned ? { id: options.mentioned } : null, getFocused: () => options.value ?? '' },
     isAutocomplete: () => options.typing ?? false,
     isChatInputCommand: () => !options.typing && !options.message && !options.form && !options.button,
     deferReply: async () => { interaction.deferred = true; },
@@ -327,6 +328,22 @@ test('someone who goes too fast has to wait, but never loses a completed form', 
   assert.equal(sent.length, 1);
   assert.match(text, /too fast/);
   assert.match((await run('ticket:bug', commands, { tooFast: true, form: { title: 'Test' } })).text, /open your ticket/);
+});
+
+test('/faq answers every topic, and only mentions the chosen user', async () => {
+  for (const topic of Object.keys(faqTopics)) {
+    const { sent, errors } = await run('faq', commands, { values: { topic } });
+    assert.deepEqual(errors, []);
+    const payload = sent[0]?.payload as { embeds: EmbedBuilder[]; content?: string };
+    // Validates the limits of Discord.
+    assert.ok(payload.embeds[0]?.toJSON().description);
+    assert.equal(payload.content, undefined);
+  }
+
+  const { sent } = await run('faq', commands, { values: { topic: 'log' }, mentioned: OTHER });
+  const { content, allowedMentions } = sent[0]?.payload as { content: string; allowedMentions: unknown };
+  assert.equal(content, `<@${OTHER}>`);
+  assert.deepEqual(allowedMentions, { users: [OTHER] });
 });
 
 test('a message can be turned into a ticket', async () => {
