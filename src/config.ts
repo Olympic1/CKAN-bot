@@ -6,6 +6,8 @@ export interface Config {
   homeGuildId: string;
   /** Where new CKAN releases are announced. */
   releaseChannelId: string | undefined;
+  /** Where errors of the bot are reported. */
+  alertChannelId: string | undefined;
   /** Custom emoji for release messages, written like <:name:id>. */
   releaseEmoji: string | undefined;
   /** Raises GitHub's limit on the number of requests. */
@@ -28,6 +30,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const releaseChannelId = env['RELEASE_CHANNEL_ID']?.trim() || undefined;
   if (releaseChannelId && !isDiscordId(releaseChannelId)) problems.push('RELEASE_CHANNEL_ID is not a valid Discord channel ID.');
 
+  const alertChannelId = env['ALERT_CHANNEL_ID']?.trim() || undefined;
+  if (alertChannelId && !isDiscordId(alertChannelId)) problems.push('ALERT_CHANNEL_ID is not a valid Discord channel ID.');
+
   const releaseEmoji = env['RELEASE_EMOJI']?.trim() || undefined;
   if (releaseEmoji && !/^<a?:\w+:\d{17,20}>$/.test(releaseEmoji)) problems.push('RELEASE_EMOJI must look like <:name:id>.');
 
@@ -42,6 +47,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     token,
     homeGuildId,
     releaseChannelId,
+    alertChannelId,
     releaseEmoji,
     githubToken: env['GITHUB_TOKEN']?.trim() || undefined,
     databasePath: env['DATABASE_PATH']?.trim() || 'data/ckan-bot.db',

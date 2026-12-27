@@ -8,7 +8,7 @@ const PAUSE = 60 * 60_000;
  * Sends requests to the GitHub API, with a token if there is one. When GitHub refuses the token, for example
  * because it has expired, the request is repeated without it: the limit is lower then, but everything keeps working.
  */
-export function createGitHubFetch(token: string | undefined, logger: Pick<Logger, 'warn'>): Fetch {
+export function createGitHubFetch(token: string | undefined, logger: Pick<Logger, 'error'>): Fetch {
   let pausedUntil = 0;
 
   return async (url, init) => {
@@ -22,7 +22,7 @@ export function createGitHubFetch(token: string | undefined, logger: Pick<Logger
     if (!isTokenRefused(response)) return response;
 
     pausedUntil = Date.now() + PAUSE;
-    logger.warn(`GitHub refused GITHUB_TOKEN (HTTP ${response.status}). Continuing without it for an hour.`);
+    logger.error(`GitHub refused GITHUB_TOKEN (HTTP ${response.status}), it may have expired. Continuing without it for an hour.`);
     return send({});
   };
 }

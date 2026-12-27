@@ -11,6 +11,8 @@ A Discord bot for [CKAN](https://github.com/KSP-CKAN/CKAN), the mod manager for 
 
 The bot also announces new releases, prereleases and development builds of CKAN in the channel set by `RELEASE_CHANNEL_ID`.
 
+Errors, such as an expired GitHub token, are reported in the channel set by `ALERT_CHANNEL_ID`. Preferably use a private channel.
+
 ## Running the bot
 Requires Node.js 24 or later. There is no build step, Node runs the TypeScript files directly.
 

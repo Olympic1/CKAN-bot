@@ -1,4 +1,7 @@
 import { Client, Events, GatewayIntentBits } from 'discord.js';
+import { setTimeout as delay } from 'node:timers/promises';
+import { Alerts } from './alerts.ts';
+import { openChannel } from './channels.ts';
 import type { Context } from './commands/command.ts';
 import { commands } from './commands/index.ts';
 import { loadConfig } from './config.ts';
@@ -13,7 +16,9 @@ import { ReleaseSource } from './sources/releases.ts';
 
 async function main(): Promise<void> {
   const config = loadConfig(process.env);
-  const logger = createLogger(config.logLevel);
+  const localLogger = createLogger(config.logLevel);
+  const alerts = new Alerts(localLogger, [config.token, config.githubToken]);
+  const logger = config.alertChannelId ? alerts.watch(localLogger) : localLogger;
   const database = new Database(config.databasePath);
   const githubFetch = createGitHubFetch(config.githubToken, logger);
   const mods = new ModSource(githubFetch);
@@ -32,6 +37,14 @@ async function main(): Promise<void> {
 
   client.once(Events.ClientReady, async readyClient => {
     logger.info(`Logged in as ${readyClient.user.tag} on ${readyClient.guilds.cache.size} server(s).`);
+
+    if (config.alertChannelId) {
+      const channel = await openChannel(readyClient, 'ALERT_CHANNEL_ID', config.alertChannelId, localLogger);
+      if (channel) {
+        alerts.connect(content => channel.send(content));
+        logger.info(`Reporting errors in #${channel.name}.`);
+      }
+    }
 
     // Load the large mod list in advance, or the first suggestions would come too late.
     mods.all().catch((error: unknown) => logger.warn('Could not load the mod list yet.', error));
@@ -54,6 +67,13 @@ async function main(): Promise<void> {
   };
   process.on('SIGINT', () => void stop());
   process.on('SIGTERM', () => void stop());
+
+  // After an unexpected error the state of the bot is unknown, so report it and quit.
+  process.once('uncaughtException', async error => {
+    logger.error('The bot crashed and has stopped.', error);
+    await Promise.race([alerts.flush(), delay(5000)]);
+    process.exit(1);
+  });
 
   try {
     await client.login(config.token);

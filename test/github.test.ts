@@ -15,7 +15,7 @@ function setup(status: number, headers: Record<string, string> = {}) {
   });
 
   const warnings: string[] = [];
-  const githubFetch = createGitHubFetch('secret', { warn: message => void warnings.push(message) });
+  const githubFetch = createGitHubFetch('secret', { error: message => void warnings.push(message) });
   return { tokens, warnings, request: () => githubFetch('https://example.com', { headers: {}, signal: AbortSignal.timeout(1000) }) };
 }
 

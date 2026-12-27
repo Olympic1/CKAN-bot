@@ -9,6 +9,7 @@ test('applies defaults and trims values', () => {
     token: 'token',
     homeGuildId: '123456789012345678',
     releaseChannelId: undefined,
+    alertChannelId: undefined,
     releaseEmoji: undefined,
     githubToken: undefined,
     databasePath: 'data/ckan-bot.db',

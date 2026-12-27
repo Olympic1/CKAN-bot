@@ -1,0 +1,26 @@
+import { PermissionFlagsBits, type Client, type GuildTextBasedChannel } from 'discord.js';
+import type { Logger } from './logger.ts';
+
+/** Opens a channel from the configuration. Logs what is wrong and returns undefined if that is not possible. */
+export async function openChannel(
+  client: Client<true>,
+  setting: string,
+  id: string,
+  logger: Logger
+): Promise<GuildTextBasedChannel | undefined> {
+  const channel = await client.channels.fetch(id).catch((error: unknown) => {
+    logger.error(`The channel could not be opened. Check ${setting} and whether the bot can view the channel.`, error);
+    return undefined;
+  });
+  if (!channel) return undefined;
+
+  if (channel.isDMBased() || !channel.isSendable()) {
+    logger.error(`${setting} is not the ID of a text channel.`);
+    return undefined;
+  }
+
+  const { ViewChannel, SendMessages, EmbedLinks } = PermissionFlagsBits;
+  const missing = channel.permissionsFor(client.user)?.missing([ViewChannel, SendMessages, EmbedLinks]) ?? [];
+  if (missing.length) logger.error(`Missing permissions in #${channel.name} (${setting}): ${missing.join(', ')}.`);
+  return channel;
+}

@@ -1,4 +1,5 @@
-import { PermissionFlagsBits, type Client } from 'discord.js';
+import type { Client } from 'discord.js';
+import { openChannel } from './channels.ts';
 import type { Context } from './commands/command.ts';
 import type { Database } from './database.ts';
 import type { Logger } from './logger.ts';
@@ -73,21 +74,9 @@ export async function startReleaseAnnouncer(client: Client<true>, context: Conte
     return () => {};
   }
 
-  const channel = await client.channels.fetch(channelId).catch((error: unknown) => {
-    logger.error('The release channel could not be opened. Check RELEASE_CHANNEL_ID and whether the bot can view the channel.', error);
-    return null;
-  });
+  const channel = await openChannel(client, 'RELEASE_CHANNEL_ID', channelId, logger);
   if (!channel) return () => {};
-
-  if (channel.isDMBased() || !channel.isSendable()) {
-    logger.error('RELEASE_CHANNEL_ID is not a text channel, new releases will not be announced.');
-    return () => {};
-  }
-
-  const { ViewChannel, SendMessages, EmbedLinks } = PermissionFlagsBits;
-  const missing = channel.permissionsFor(client.user)?.missing([ViewChannel, SendMessages, EmbedLinks]) ?? [];
-  if (missing.length) logger.warn(`Missing permissions in the release channel: ${missing.join(', ')}.`);
-  else logger.info(`Announcing new releases in #${channel.name}.`);
+  logger.info(`Announcing new releases in #${channel.name}.`);
 
   let busy = false;
   const check = async () => {
