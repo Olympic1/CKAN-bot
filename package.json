@@ -1,0 +1,55 @@
+{
+  "name": "ckan-bot",
+  "version": "1.0.0",
+  "description": "A Discord bot for CKAN.",
+  "main": "dist/index.js",
+  "engines": {
+    "node": ">=16.6.0",
+    "npm": ">=7.0.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "lint": "eslint src",
+    "start": "npm run build && cross-env NODE_ENV=development node dist/index.js",
+    "prod": "npm run build && cross-env NODE_ENV=production node dist/index.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Olympic1/CKAN-bot"
+  },
+  "keywords": [
+    "discord",
+    "bot",
+    "ckan",
+    "ksp"
+  ],
+  "author": {
+    "name": "Arne Peirs",
+    "email": "arnepeirs@hotmail.com"
+  },
+  "license": "AGPL-3.0",
+  "bugs": {
+    "url": "https://github.com/Olympic1/CKAN-bot/issues"
+  },
+  "homepage": "https://github.com/Olympic1/CKAN-bot#readme",
+  "dependencies": {
+    "@dotenvx/dotenvx": "^2.38.2",
+    "cross-env": "^10.1.0",
+    "discord.js": "^14.29.0",
+    "luxon": "^3.7.2",
+    "mongoose": "^9.13.6",
+    "winston": "^3.19.0"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.3.7",
+    "@eslint/js": "^10.0.1",
+    "@types/luxon": "^3.7.6",
+    "@types/node": "^26.6.12",
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
+    "@typescript-eslint/parser": "^8.77.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "typescript": "^7.1.2"
+  }
+}
