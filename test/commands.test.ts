@@ -42,7 +42,7 @@ function fakeCommand(name: string, scope: Command['scope'], execute: Command['ex
 }
 
 /** Runs a command against a minimal fake of a Discord interaction. */
-async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean; form?: Record<string, string>; button?: boolean; tooFast?: boolean; subcommand?: string; admin?: boolean; userSend?: () => Promise<void> } = {}) {
+async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean; form?: Record<string, string>; button?: boolean; message?: { content: string; url: string; attachments: { name: string }[] }; selected?: string; tooFast?: boolean; subcommand?: string; admin?: boolean; userSend?: () => Promise<void> } = {}) {
   const sent: { method: string; payload: unknown }[] = [];
   const errors: string[] = [];
   const searched: IssueQuery[] = [];
@@ -56,13 +56,16 @@ async function run(commandName: string, available: readonly Command[], options: 
   const interaction = {
     commandName,
     customId: commandName,
-    fields: { getTextInputValue: (id: string) => options.form?.[id] ?? '' },
+    fields: { getTextInputValue: (id: string) => options.form?.[id] ?? '', getStringSelectValues: () => [options.selected] },
+    targetMessage: options.message,
     applicationId: '567890123456789012',
     user: { id: '678901234567890123', displayName: 'Jeb_', send: options.userSend ?? record('dm') },
     guild: { channels: { cache: new Map([[SUPPORT, {}]]) } },
     channel: { isSendable: () => true, send: record('send') },
     appPermissions: { has: () => true },
     memberPermissions: { has: () => options.admin ?? false },
+    isMessageContextMenuCommand: () => options.message !== undefined,
+    isCommand: () => !options.form && !options.button,
     isButton: () => options.button ?? false,
     isModalSubmit: () => options.form !== undefined,
     showModal: record('showModal'),
@@ -73,7 +76,7 @@ async function run(commandName: string, available: readonly Command[], options: 
     deferred: false,
     options: { getSubcommand: () => options.subcommand, getString: (name: string) => options.values ? options.values[name] ?? null : options.value ?? null, getFocused: () => options.value ?? '' },
     isAutocomplete: () => options.typing ?? false,
-    isChatInputCommand: () => !options.typing && !options.form && !options.button,
+    isChatInputCommand: () => !options.typing && !options.message && !options.form && !options.button,
     deferReply: async () => { interaction.deferred = true; },
     respond: record('respond'),
     reply: record('reply'),
@@ -324,4 +327,31 @@ test('someone who goes too fast has to wait, but never loses a completed form', 
   assert.equal(sent.length, 1);
   assert.match(text, /too fast/);
   assert.match((await run('ticket:bug', commands, { tooFast: true, form: { title: 'Test' } })).text, /open your ticket/);
+});
+
+test('a message can be turned into a ticket', async () => {
+  const message = { content: 'It crashes', url: 'https://discord.com/channels/1/2/3', attachments: [{ name: 'log.txt' }] };
+  const opened = await run('Create ticket', commands, { message });
+  assert.equal(opened.sent[0]?.method, 'showModal');
+  const modal = (opened.sent[0]?.payload as ModalBuilder).toJSON();
+  assert.match(JSON.stringify(modal), /It crashes.*log\.txt.*channels\/1\/2\/3/);
+
+  for (const [selected, path, field] of [['bug', '/KSP-CKAN/CKAN/', 'what-happened'], ['mod', '/KSP-CKAN/NetKAN/', 'what-happened'], ['feature', '/KSP-CKAN/CKAN/', 'suggestion']] as const) {
+    const { sent } = await run(modal.custom_id, commands, { selected, form: { title: 'Crash', text: 'It crashes' } });
+    const embed = (sent[0]?.payload as { embeds: EmbedBuilder[] }).embeds[0]?.toJSON();
+    const url = new URL(embed?.url ?? '');
+    assert.equal(url.pathname, `${path}issues/new`);
+    assert.equal(url.searchParams.get(field), 'It crashes');
+    assert.match(embed?.description ?? '', /other fields/);
+  }
+
+  const bot = await run(modal.custom_id, commands, { selected: 'botbug', form: { title: 'Crash', text: 'It crashes' } });
+  assert.match(bot.text, /CKAN-bot\/issues\/new/);
+  assert.match((await run('Create ticket', commands, { message, guildId: OTHER })).text, /only available on the CKAN server/);
+});
+
+test('/help explains where to find the ticket command for messages', async () => {
+  const { text } = await run('help', commands);
+  assert.match(text, /Right-click a message/);
+  assert.doesNotMatch(text, /\*\*\/Create ticket/);
 });

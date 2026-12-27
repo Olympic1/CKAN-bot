@@ -1,4 +1,7 @@
-import type { AutocompleteInteraction, ButtonInteraction, ChatInputCommandInteraction, ModalSubmitInteraction, RESTPostAPIChatInputApplicationCommandsJSONBody } from 'discord.js';
+import type {
+  AutocompleteInteraction, ButtonInteraction, ChatInputCommandInteraction, MessageContextMenuCommandInteraction, ModalSubmitInteraction,
+  RESTPostAPIChatInputApplicationCommandsJSONBody, RESTPostAPIContextMenuApplicationCommandsJSONBody
+} from 'discord.js';
 import type { Config } from '../config.ts';
 import type { Database } from '../database.ts';
 import type { Logger } from '../logger.ts';
@@ -20,10 +23,15 @@ export interface Context {
 }
 
 export interface Command {
-  data: RESTPostAPIChatInputApplicationCommandsJSONBody;
+  data: RESTPostAPIChatInputApplicationCommandsJSONBody | RESTPostAPIContextMenuApplicationCommandsJSONBody;
+  /** Explains in /help how to use it, instead of the name and description. */
+  usage?: string;
   /** 'everywhere': any server that installs the bot. 'home': only the servers in HOME_GUILD_ID. */
   scope: 'everywhere' | 'home';
-  execute(interaction: ChatInputCommandInteraction, context: Context): Promise<void>;
+  /** Handles a slash command. */
+  execute?(interaction: ChatInputCommandInteraction, context: Context): Promise<void>;
+  /** Handles a command in the menu of a message. */
+  executeOnMessage?(interaction: MessageContextMenuCommandInteraction, context: Context): Promise<void>;
   /** Suggests values while the user is typing. Discord only waits three seconds. */
   autocomplete?(interaction: AutocompleteInteraction, context: Context): Promise<void>;
   /** Handles a form opened by this command. The ID of the form starts with the name of the command and a colon. */

@@ -13,6 +13,7 @@ If you only add the commands to your server, which is what `/invite` does, the b
 
 ## On the CKAN server and its test server
 * **Tickets.** What you enter in `/ticket` is put in a link to GitHub that only you can see. The bot sends the most important words of the title, or the name of the mod, to GitHub to find similar issues. A ticket only becomes public when you submit it on GitHub yourself.
+* **Messages turned into a ticket.** Someone can choose **Create ticket** on a message. Discord then sends the bot that message. Its text and a link to it are put in the form, without the name of the author. The same rules as for other tickets apply.
 * **New members.** The bot may send you one welcome message. It does not remember who received it.
 * **Messages.** The bot only processes the automatic messages of the NetKAN bot in one channel. Discord may also deliver other messages from channels that the bot can see. These are ignored and not stored.
 

@@ -17,7 +17,7 @@ export const help: Command = {
     const embed = new EmbedBuilder()
       .setColor(0x117ea6)
       .setTitle('CKAN bot')
-      .setDescription(available.map(({ data }) => `**/${data.name}** - ${data.description}`).join('\n'));
+      .setDescription(available.map(({ data, usage }) => usage ?? `**/${data.name}** - ${'description' in data ? data.description : ''}`).join('\n'));
 
     await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
   }

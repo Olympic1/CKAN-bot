@@ -10,6 +10,7 @@ A Discord bot for [CKAN](https://github.com/KSP-CKAN/CKAN), the mod manager for 
 * `/search` - Search the issues and pull requests of CKAN on GitHub.
 * `/stats` - Show some numbers about CKAN, its mods and GitHub.
 * `/ticket` - Get help with reporting a problem or sharing an idea on GitHub, about CKAN, its mods or this bot. Only on the servers in `HOME_GUILD_ID`.
+* **Create ticket** - Right-click a message and choose **Apps** to make a ticket out of it. Only on the servers in `HOME_GUILD_ID`.
 * `/welcome` - Preview the welcome message, or post a button that shows it. Only for members who can manage the server.
 * `/invite` - Add the commands of this bot to your own server.
 * `/ping` - Check whether the bot is responding.

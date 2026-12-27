@@ -1,5 +1,6 @@
 import {
-  AttachmentBuilder, EmbedBuilder, escapeMarkdown, LabelBuilder, MessageFlags, ModalBuilder, SlashCommandBuilder, TextInputBuilder, TextInputStyle
+  AttachmentBuilder, EmbedBuilder, escapeMarkdown, LabelBuilder, MessageFlags, ModalBuilder, SlashCommandBuilder, TextInputBuilder, TextInputStyle,
+  type ModalSubmitInteraction
 } from 'discord.js';
 import { truncate } from '../format.ts';
 import type { Issue } from '../sources/issues.ts';
@@ -34,21 +35,32 @@ export const ticket: Command = {
     const type = interaction.customId.split(':')[1] ?? '';
     if (!isTicketType(type)) throw new Error(`Unknown ticket type "${type}".`);
 
-    // The search can take longer than the three seconds that Discord waits.
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-    const form: TicketForm = ticketForms[type];
-    const answers = Object.fromEntries(form.fields
+    const answers = Object.fromEntries(ticketForms[type].fields
       .map(({ id }) => [id, interaction.fields.getTextInputValue(id).trim()] as const)
       .filter(([, value]) => value));
-    const [similar, existing] = await Promise.all([
-      findSimilar(type, form, answers, context),
-      type === 'request' ? findExisting(answers, context) : undefined
-    ]);
-
-    await interaction.editReply(ticketReply(form, answers, similar, existing));
+    await sendTicket(interaction, type, answers, context);
   }
 };
+
+/** Answers a completed form with a link to GitHub, only visible to the user. */
+export async function sendTicket(
+  interaction: ModalSubmitInteraction,
+  type: TicketType,
+  answers: Answers,
+  context: Context,
+  remaining?: string
+): Promise<void> {
+  // The search can take longer than the three seconds that Discord waits.
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  const form: TicketForm = ticketForms[type];
+  const [similar, existing] = await Promise.all([
+    findSimilar(type, form, answers, context),
+    type === 'request' ? findExisting(answers, context) : undefined
+  ]);
+
+  await interaction.editReply(ticketReply({ ...form, remaining: remaining || form.remaining }, answers, similar, existing));
+}
 
 export function ticketModal(type: TicketType): ModalBuilder {
   const form: TicketForm = ticketForms[type];

@@ -1,3 +1,4 @@
+import { truncate } from './format.ts';
 import { fullName, type Repository } from './sources/issues.ts';
 
 export interface TicketField {
@@ -106,6 +107,30 @@ export type TicketType = keyof typeof ticketForms;
 
 export function isTicketType(value: string): value is TicketType {
   return Object.hasOwn(ticketForms, value);
+}
+
+/** The tickets that can be made from a message. Requesting a mod needs separate answers instead of a text. */
+export const messageTicketTypes = ['bug', 'mod', 'feature', 'botbug', 'botfeature'] as const satisfies readonly TicketType[];
+
+/**
+ * Prepares a message for GitHub. Mentions are Discord IDs that mean nothing there, and must not reveal who was meant.
+ * Attachments can't be passed on, so they are listed as a reminder.
+ */
+export function messageToAnswer({ content, url, files }: { content: string; url: string; files: readonly string[] }, max: number): string {
+  const text = content
+    .replace(/<@!?\d+>/g, '(someone)')
+    .replace(/<@&\d+>/g, '(a role)')
+    .replace(/<#\d+>/g, '(a channel)')
+    .replace(/<a?(:\w+:)\d+>/g, '$1')
+    // On GitHub this would notify whoever has that name there.
+    .replace(/(^|[^\w`])@(?=\w)/g, '$1@\u200B')
+    .trim();
+  const footer = [
+    files.length && truncate(`Attachments to add: ${files.join(', ')}`, 500),
+    `From Discord: ${url}`
+  ].filter(Boolean).join('\n');
+
+  return `${truncate(text, max - footer.length - 2)}\n\n${footer}`.trim();
 }
 
 export type Answers = Readonly<Record<string, string>>;
