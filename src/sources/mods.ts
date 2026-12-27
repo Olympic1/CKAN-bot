@@ -26,6 +26,9 @@ export interface ModMetadata {
   version: string;
   gameVersion: string;
   games: GameRange;
+  depends: string[];
+  recommends: string[];
+  conflicts: string[];
 }
 
 /** The lowest and highest game version that a mod supports, or undefined for no limit. Both can be incomplete, like 1.12. */
@@ -53,6 +56,7 @@ export class ModSource {
   readonly #githubFetch: Fetch;
   readonly #statuses: CachedResource<ModStatus[]>[];
   readonly #downloads: Record<Game, CachedResource<Record<string, number>>>;
+  readonly #gameVersions: Record<Game, CachedResource<string[]>>;
   readonly #files = new ResourceCache<string[]>();
   readonly #metadata = new ResourceCache<ModMetadata>();
   readonly #spaceDock = new ResourceCache<SpaceDockInfo>();
@@ -72,6 +76,13 @@ export class ModSource {
       parse: body => JSON.parse(body) as Record<string, number>
     });
     this.#downloads = { ksp: downloads('ksp'), ksp2: downloads('ksp2') };
+
+    const gameVersions = (game: Game) => new CachedResource({
+      url: `https://raw.githubusercontent.com/${META[game]}/builds.json`,
+      maxAge: 24 * 60 * MINUTE,
+      parse: parseGameVersions
+    });
+    this.#gameVersions = { ksp: gameVersions('ksp'), ksp2: gameVersions('ksp2') };
   }
 
   /** The status of every mod that CKAN knows. */
@@ -84,10 +95,18 @@ export class ModSource {
     return this.#downloads[game].get();
   }
 
-  /** Extra information. Every part is optional, so one unavailable service doesn't hide the rest. */
-  async details(mod: ModStatus): Promise<ModDetails> {
+  /** Every version of the game, newest first. */
+  gameVersions(game: Game): Promise<string[]> {
+    return this.#gameVersions[game].get();
+  }
+
+  /**
+   * Extra information. Every part is optional, so one unavailable service doesn't hide the rest.
+   * The metadata is that of the newest version, unless another file is given.
+   */
+  async details(mod: ModStatus, file?: string): Promise<ModDetails> {
     const [metadata, downloads, spaceDock] = await Promise.allSettled([
-      this.latest(mod),
+      file ? this.#readMetadata(mod, file) : this.latest(mod),
       this.#downloads[mod.game].get(),
       this.#spaceDockInfo(mod)
     ]);
@@ -100,7 +119,8 @@ export class ModSource {
   }
 
   /** The metadata of the newest version. */
-  async latest({ id, game }: ModStatus): Promise<ModMetadata | undefined> {
+  async latest(mod: ModStatus): Promise<ModMetadata | undefined> {
+    const { id, game } = mod;
     const [owner, repository, branch] = META[game].split('/');
     const folder = encodeURIComponent(id);
 
@@ -111,10 +131,12 @@ export class ModSource {
       parse: body => (JSON.parse(body) as { name: string }[]).map(({ name }) => name)
     });
     const latest = latestFile(files, id);
-    if (!latest) return undefined;
+    return latest ? this.#readMetadata(mod, latest) : undefined;
+  }
 
+  #readMetadata({ id, game }: ModStatus, file: string): Promise<ModMetadata> {
     return this.#metadata.get({
-      url: `https://raw.githubusercontent.com/${META[game]}/${folder}/${encodeURIComponent(latest)}`,
+      url: `https://raw.githubusercontent.com/${META[game]}/${encodeURIComponent(id)}/${encodeURIComponent(file)}`,
       maxAge: 60 * MINUTE,
       parse: parseMetadata
     });
@@ -170,13 +192,57 @@ export function parseMetadata(body: string): ModMetadata {
     authors: [ckan.author ?? []].flat(),
     version: ckan['version'] ?? 'unknown',
     gameVersion: describeRange(min, max),
-    games: { min, max }
+    games: { min, max },
+    depends: relationships(ckan['depends']),
+    recommends: relationships(ckan['recommends']),
+    conflicts: relationships(ckan['conflicts'])
   };
 }
 
 function describeRange(min: string | undefined, max: string | undefined): string {
   if (min && max) return min === max ? min : `${min} to ${max}`;
   return min ? `${min} or later` : max ? `up to ${max}` : 'any';
+}
+
+/** Describes the mods in a relationship, for example "B9PartSwitch 2.0 or later" or "FAR or NEAR". */
+function relationships(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+
+  return (value as Record<string, unknown>[]).flatMap(entry => {
+    if (Array.isArray(entry['any_of'])) return relationships(entry['any_of']).join(' or ') || [];
+    if (typeof entry['name'] !== 'string') return [];
+
+    const text = (key: string) => typeof entry[key] === 'string' ? entry[key] : undefined;
+    const version = text('version');
+    const range = describeRange(version ?? text('min_version'), version ?? text('max_version'));
+    return range === 'any' ? entry['name'] : `${entry['name']} ${range}`;
+  });
+}
+
+/** Whether a mod is marked as compatible with a game version, by the same rules as the CKAN client. */
+export function supportsGame({ min, max }: GameRange, gameVersion: string): boolean {
+  // An incomplete version stands for everything that starts with it.
+  const compare = (a: string, aFill: number, b: string, bFill: number) => {
+    const left = a.split('.').map(Number);
+    const right = b.split('.').map(Number);
+    for (let i = 0; i < 4; i++) {
+      const x = left[i] ?? aFill;
+      const y = right[i] ?? bFill;
+      if (x !== y) return x < y ? -1 : 1;
+    }
+    return 0;
+  };
+
+  if (min && max && compare(min, 0, max, Infinity) > 0) return false;
+  return (!min || compare(min, 0, gameVersion, Infinity) <= 0) && (!max || compare(gameVersion, 0, max, Infinity) <= 0);
+}
+
+/** Leaves out the build number, as in 1.12.5.3190. */
+export function parseGameVersions(body: string): string[] {
+  // KSP has a version per build number, KSP 2 only a list.
+  const data = JSON.parse(body) as string[] | { builds: Record<string, string> };
+  const versions = (Array.isArray(data) ? data : Object.values(data.builds)).map(version => version.split('.').slice(0, 3).join('.'));
+  return [...new Set(versions)].sort((a, b) => compareVersions(b, a));
 }
 
 /** Finds mods by identifier. Ignores case, spaces and punctuation, best matches first. */

@@ -19,7 +19,7 @@ export interface Context {
   commands: readonly Command[];
   limiter: Pick<RateLimiter, 'allow'>;
   catalog: Pick<CatalogSource, 'all'>;
-  mods: Pick<ModSource, 'all' | 'details' | 'downloads' | 'latest'>;
+  mods: Pick<ModSource, 'all' | 'details' | 'downloads' | 'gameVersions' | 'latest'>;
   issues: Pick<IssueSource, 'search' | 'countOpen'>;
   releases: Pick<ReleaseSource, 'published' | 'development'>;
 }

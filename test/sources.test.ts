@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, mock, test } from 'node:test';
 import { codeBlock, link, shortenChangelog } from '../src/format.ts';
 import { CachedResource } from '../src/http.ts';
-import { compareVersions, latestFile, parseMetadata, parseStatuses, searchMods } from '../src/sources/mods.ts';
+import { compareVersions, latestFile, parseGameVersions, parseMetadata, parseStatuses, searchMods, supportsGame } from '../src/sources/mods.ts';
 import { parseReleases } from '../src/sources/releases.ts';
 
 afterEach(() => mock.reset());
@@ -92,4 +92,21 @@ test('links only accept web addresses and keep their brackets', () => {
 
 test('code blocks never exceed the limit', () => {
   assert.equal(codeBlock('x'.repeat(2000), 1000).length, 1000);
+});
+
+test('game versions are compared like CKAN does', () => {
+  const supports = (metadata: object, version: string) => supportsGame(parseMetadata(JSON.stringify(metadata)).games, version);
+  const range = { ksp_version_min: '1.8', ksp_version_max: '1.12' };
+  assert.deepEqual(['1.7.3', '1.8.0', '1.12.5', '1.12', '1.13'].map(version => supports(range, version)), [false, true, true, true, false]);
+
+  assert.deepEqual(['1.12.4', '1.12.5', '1.12'].map(version => supports({ ksp_version: '1.12.5' }, version)), [false, true, true]);
+  assert.ok(supports({ ksp_version: '1.12' }, '1.12.3'));
+  assert.ok(supports({ ksp_version: 'any' }, '1.0.5') && supports({}, '1.0.5'));
+  assert.deepEqual(['1.9.1', '1.10.0'].map(version => supports({ ksp_version_min: '1.10' }, version)), [false, true]);
+  assert.equal(supports({ ksp_version_min: '1.9', ksp_version_max: '1.8' }, '1.8.1'), false);
+});
+
+test('game versions lose their build number, newest first', () => {
+  assert.deepEqual(parseGameVersions('{"builds":{"1":"1.9.1.10","2":"1.10.0.20","3":"1.10.0.21"}}'), ['1.10.0', '1.9.1']);
+  assert.deepEqual(parseGameVersions('["0.1.3.0","0.1.3.1","0.2.0.0"]'), ['0.2.0', '0.1.3']);
 });

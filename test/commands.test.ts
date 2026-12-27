@@ -10,7 +10,7 @@ import { faqTopics } from '../src/faq.ts';
 import { handleInteraction } from '../src/interactions.ts';
 import type { CatalogMod } from '../src/sources/catalog.ts';
 import { parseSearch, type IssueQuery } from '../src/sources/issues.ts';
-import { parseMetadata, parseStatuses, type ModStatus } from '../src/sources/mods.ts';
+import { parseMetadata, parseStatuses, type ModMetadata, type ModStatus } from '../src/sources/mods.ts';
 import { parseDevelopmentBuild, parseReleases } from '../src/sources/releases.ts';
 
 const HOME = '123456789012345678';
@@ -57,10 +57,11 @@ function fakeCommand(name: string, scope: Command['scope'], execute: Command['ex
 }
 
 /** Runs a command against a minimal fake of a Discord interaction. */
-async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean; form?: Record<string, string>; button?: boolean; message?: { content: string; url: string; attachments: { name: string }[] }; selected?: string; mentioned?: string; tooFast?: boolean; catalogFails?: boolean; allMods?: ModStatus[]; subcommand?: string; admin?: boolean; userSend?: () => Promise<void> } = {}) {
+async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean; form?: Record<string, string>; button?: boolean; message?: { content: string; url: string; attachments: { name: string }[] }; selected?: string; mentioned?: string; tooFast?: boolean; catalogFails?: boolean; metadata?: ModMetadata; focused?: string; allMods?: ModStatus[]; subcommand?: string; admin?: boolean; userSend?: () => Promise<void> } = {}) {
   const sent: { method: string; payload: unknown }[] = [];
   const errors: string[] = [];
   const searched: IssueQuery[] = [];
+  const files: (string | undefined)[] = [];
 
   const record = (method: string) => async (payload: unknown) => {
     if (options.replyFails) throw new Error('Unknown interaction');
@@ -89,7 +90,7 @@ async function run(commandName: string, available: readonly Command[], options: 
     client: { ws: { ping: -1 } },
     replied: false,
     deferred: false,
-    options: { getSubcommand: () => options.subcommand, getString: (name: string) => options.values ? options.values[name] ?? null : options.value ?? null, getUser: () => options.mentioned ? { id: options.mentioned } : null, getFocused: () => options.value ?? '' },
+    options: { getSubcommand: () => options.subcommand, getString: (name: string) => options.values ? options.values[name] ?? null : options.value ?? null, getUser: () => options.mentioned ? { id: options.mentioned } : null, getFocused: (full?: boolean) => full ? { name: options.focused ?? 'name', value: options.value ?? '' } : options.value ?? '' },
     isAutocomplete: () => options.typing ?? false,
     isChatInputCommand: () => !options.typing && !options.message && !options.form && !options.button,
     deferReply: async () => { interaction.deferred = true; },
@@ -110,7 +111,7 @@ async function run(commandName: string, available: readonly Command[], options: 
     mods: { all: async () => options.allMods ?? mods, latest: async ({ id }) => {
       if (options.catalogFails) throw new Error('offline');
       return parseMetadata(JSON.stringify({ name: `${id} name`, version: '1:2.0', author: ['Jeb', 'Bill', 'Bob'] }));
-    }, details: async () => ({ metadata: undefined, downloads: undefined, spaceDock: undefined }), downloads: async () => ({ Small: 5, Big: 1000 }) },
+    }, details: async (_mod, file) => { files.push(file); return { metadata: options.metadata, downloads: undefined, spaceDock: undefined }; }, gameVersions: async game => game === 'ksp' ? ['1.12.5', '1.12.4', '1.8.1'] : ['0.2.2'], downloads: async () => ({ Small: 5, Big: 1000 }) },
     issues: {
       search: async query => { searched.push(query); return found; },
       countOpen: async repository => { if (repository === 'NetKAN') throw new Error('offline'); return 7; }
@@ -120,7 +121,7 @@ async function run(commandName: string, available: readonly Command[], options: 
   await handleInteraction(interaction as unknown as Interaction, context);
   database.close();
 
-  return { sent, errors, searched, text: JSON.stringify(sent) };
+  return { sent, errors, searched, files, text: JSON.stringify(sent) };
 }
 
 test('command names are unique', () => {
@@ -203,25 +204,25 @@ test('/release accepts a version without v, and the development build', async ()
 });
 
 test('/mod shows a mod picked from the list', async () => {
-  const { sent, text } = await run('mod', commands, { value: 'ksp:MechJeb2' });
+  const { sent, text } = await run('mod', commands, { values: { name: 'ksp:MechJeb2' } });
   assert.equal(sent[0]?.method, 'editReply');
   assert.match(text, /Working\./);
   assert.match(text, /github\.com\/MuMech/);
 });
 
 test('/mod shows errors without letting them break the layout', async () => {
-  const { text } = await run('mod', commands, { value: 'near future solar' });
+  const { text } = await run('mod', commands, { values: { name: 'near future solar' } });
   assert.match(text, /Failed/);
   assert.match(text, /Broken ''' zip/);
 });
 
 test('/mod suggests names when several mods match', async () => {
-  assert.match((await run('mod', commands, { value: 'near future' })).text, /Several mods match.*NearFutureSolar-Core/);
+  assert.match((await run('mod', commands, { values: { name: 'near future' } })).text, /Several mods match.*NearFutureSolar-Core/);
 });
 
 test('/mod explains when nothing was found', async () => {
-  assert.match((await run('mod', commands, { value: 'zzz' })).text, /could not find that mod/);
-  assert.match((await run('mod', commands, { value: '???' })).text, /could not find that mod/);
+  assert.match((await run('mod', commands, { values: { name: 'zzz' } })).text, /could not find that mod/);
+  assert.match((await run('mod', commands, { values: { name: '???' } })).text, /could not find that mod/);
 });
 
 test('suggestions are sent while typing, and failures stay silent', async () => {
@@ -422,4 +423,44 @@ test('/author shows the mods of one author, most downloaded first', async () => 
 
   const { sent } = await run('author', commands, { typing: true, value: 'r4' });
   assert.deepEqual(sent[0]?.payload, [{ name: 'r4m0n (2 mods)', value: 'r4m0n' }]);
+});
+
+test('/mod finds the newest version for a game version', async () => {
+  const search = (ksp: string, name = 'MechJeb2') => run('mod', commands, { values: { name, ksp } });
+
+  const newest = await search('1.12.5');
+  assert.deepEqual(newest.files, ['MechJeb2-2.15.ckan']);
+  assert.match(newest.text, /Version 2\.15 is marked as compatible with KSP 1\.12\.5\.\*\*/);
+
+  const older = await search('v1.7');
+  assert.deepEqual(older.files, ['MechJeb2-2.9.ckan']);
+  assert.match(older.text, /Version 2\.9 is .*The latest version, 2\.15, is not/);
+  assert.doesNotMatch(older.text, /"Released"/);
+
+  const none = await search('1.3.1');
+  assert.deepEqual(none.files, [undefined]);
+  assert.match(none.text, /No version is marked as compatible with KSP 1\.3\.1/);
+
+  assert.match((await search('newest')).text, /not a valid game version/);
+});
+
+test('/mod shows what a mod needs, without cutting names', async () => {
+  const metadata = parseMetadata(JSON.stringify({
+    name: 'Mod', version: '1',
+    depends: [{ name: 'ModuleManager' }, { any_of: [{ name: 'FAR', min_version: '1.0' }, { name: 'NEAR' }] }],
+    conflicts: Array.from({ length: 100 }, (_, index) => ({ name: `Conflicting${index}` }))
+  }));
+  const { sent } = await run('mod', commands, { values: { name: 'MechJeb2' }, metadata });
+  const fields = (sent[0]?.payload as { embeds: EmbedBuilder[] }).embeds[0]?.toJSON().fields ?? [];
+  const field = (name: string) => fields.find(other => other.name === name)?.value;
+  assert.equal(field('Needs'), 'ModuleManager, FAR 1.0 or later or NEAR');
+  assert.equal(field('Recommends'), undefined);
+  assert.match(field('Conflicts with') ?? '', /^Conflicting0, .*Conflicting\d+ and \d+ more$/);
+});
+
+test('/mod suggests versions of the right game', async () => {
+  const suggest = async (value: string, name: string) =>
+    ((await run('mod', commands, { typing: true, focused: 'ksp', value, values: { name } })).sent[0]?.payload as { value: string }[]).map(choice => choice.value);
+  assert.deepEqual(await suggest('1.12', 'ksp:MechJeb2'), ['1.12.5', '1.12.4']);
+  assert.deepEqual(await suggest('', 'ksp2:Mod'), ['0.2.2']);
 });
