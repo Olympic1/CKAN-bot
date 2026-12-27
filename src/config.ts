@@ -4,6 +4,12 @@ export interface Config {
   token: string;
   /** The CKAN Discord server, the only place where 'home' commands are available. */
   homeGuildId: string;
+  /** Where new CKAN releases are announced. */
+  releaseChannelId: string | undefined;
+  /** Custom emoji for release messages, written like <:name:id>. */
+  releaseEmoji: string | undefined;
+  /** Raises GitHub's limit on the number of requests. */
+  githubToken: string | undefined;
   databasePath: string;
   logLevel: LogLevel;
 }
@@ -17,7 +23,13 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 
   const homeGuildId = env['HOME_GUILD_ID']?.trim() ?? '';
   if (!homeGuildId) problems.push('HOME_GUILD_ID is missing.');
-  else if (!/^\d{17,20}$/.test(homeGuildId)) problems.push('HOME_GUILD_ID is not a valid Discord server ID.');
+  else if (!isDiscordId(homeGuildId)) problems.push('HOME_GUILD_ID is not a valid Discord server ID.');
+
+  const releaseChannelId = env['RELEASE_CHANNEL_ID']?.trim() || undefined;
+  if (releaseChannelId && !isDiscordId(releaseChannelId)) problems.push('RELEASE_CHANNEL_ID is not a valid Discord channel ID.');
+
+  const releaseEmoji = env['RELEASE_EMOJI']?.trim() || undefined;
+  if (releaseEmoji && !/^<a?:\w+:\d{17,20}>$/.test(releaseEmoji)) problems.push('RELEASE_EMOJI must look like <:name:id>.');
 
   const logLevel = env['LOG_LEVEL']?.trim() || 'info';
   if (!isLogLevel(logLevel)) problems.push('LOG_LEVEL must be debug, info, warn or error.');
@@ -26,5 +38,17 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     throw new Error(`Invalid configuration, see .env.example:\n- ${problems.join('\n- ')}`);
   }
 
-  return { token, homeGuildId, databasePath: env['DATABASE_PATH']?.trim() || 'data/ckan-bot.db', logLevel };
+  return {
+    token,
+    homeGuildId,
+    releaseChannelId,
+    releaseEmoji,
+    githubToken: env['GITHUB_TOKEN']?.trim() || undefined,
+    databasePath: env['DATABASE_PATH']?.trim() || 'data/ckan-bot.db',
+    logLevel
+  };
+}
+
+function isDiscordId(value: string): boolean {
+  return /^\d{17,20}$/.test(value);
 }

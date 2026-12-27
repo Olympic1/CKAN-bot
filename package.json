@@ -13,7 +13,7 @@
     "deploy": "node --env-file-if-exists=.env src/deploy-commands.ts",
     "typecheck": "tsc",
     "lint": "eslint .",
-    "test": "node --test \"test/**/*.test.ts\""
+    "test": "node --test --test-isolation=none \"test/**/*.test.ts\""
   },
   "repository": {
     "type": "git",

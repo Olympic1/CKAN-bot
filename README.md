@@ -3,7 +3,11 @@ A Discord bot for [CKAN](https://github.com/KSP-CKAN/CKAN), the mod manager for 
 
 ## Commands
 * `/help` - Show what this bot can do.
+* `/mod` - Show the CKAN status of a mod.
+* `/release` - Show the latest CKAN release, or a specific version.
 * `/ping` - Check whether the bot is responding.
+
+The bot also announces new releases, prereleases and development builds of CKAN in the channel set by `RELEASE_CHANNEL_ID`.
 
 ## Running the bot
 Requires Node.js 24 or later. There is no build step, Node runs the TypeScript files directly.

@@ -7,16 +7,32 @@ import { loadConfig } from '../src/config.ts';
 import { Database } from '../src/database.ts';
 import { planDeployment } from '../src/deployment.ts';
 import { handleInteraction } from '../src/interactions.ts';
+import { parseStatuses } from '../src/sources/mods.ts';
+import { parseDevelopmentBuild, parseReleases } from '../src/sources/releases.ts';
 
 const HOME = '123456789012345678';
 const OTHER = '876543210987654321';
+
+const mods = parseStatuses(JSON.stringify({
+  MechJeb2: { failed: false, resources: { repository: 'https://github.com/MuMech/MechJeb2' } },
+  NearFutureSolar: { failed: true, last_error: 'Broken ``` zip' },
+  'NearFutureSolar-Core': { failed: false, last_warnings: 'Careful' }
+}), 'ksp');
+const published = (tag: string, prerelease: boolean, date: string) => ({
+  tag_name: tag, name: tag, body: 'Changes', html_url: `https://example.com/${tag}`, prerelease, draft: false, published_at: date
+});
+const releases = parseReleases(JSON.stringify([
+  published('v1.2.0-PRE1', true, '2026-03-01T00:00:00Z'),
+  published('v1.0.0', false, '2026-02-01T00:00:00Z')
+]));
+const development = parseDevelopmentBuild('{"version":"v1.3.0.1","changelog":"New"}');
 
 function fakeCommand(name: string, scope: Command['scope'], execute: Command['execute'] = async () => {}): Command {
   return { data: { name, description: `Does ${name}.` }, scope, execute };
 }
 
 /** Runs a command against a minimal fake of a Discord interaction. */
-async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean } = {}) {
+async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; typing?: boolean } = {}) {
   const sent: { method: string; payload: unknown }[] = [];
   const errors: string[] = [];
 
@@ -33,7 +49,11 @@ async function run(commandName: string, available: readonly Command[], options: 
     client: { ws: { ping: -1 } },
     replied: false,
     deferred: false,
-    isChatInputCommand: () => true,
+    options: { getString: () => options.value ?? null, getFocused: () => options.value ?? '' },
+    isAutocomplete: () => options.typing ?? false,
+    isChatInputCommand: () => !options.typing,
+    deferReply: async () => { interaction.deferred = true; },
+    respond: record('respond'),
     reply: record('reply'),
     editReply: record('editReply'),
     followUp: record('followUp')
@@ -44,7 +64,9 @@ async function run(commandName: string, available: readonly Command[], options: 
     config: loadConfig({ DISCORD_TOKEN: 'token', HOME_GUILD_ID: HOME }),
     database,
     logger: { debug() {}, info() {}, warn() {}, error: message => void errors.push(message) },
-    commands: available
+    commands: available,
+    mods: { all: async () => mods, details: async () => ({ metadata: undefined, downloads: undefined, spaceDock: undefined }) },
+    releases: { published: async () => releases, development: async () => development }
   };
   await handleInteraction(interaction as unknown as Interaction, context);
   database.close();
@@ -117,4 +139,47 @@ test('deployment keeps everything on the home server until published', () => {
   const published = planDeployment(available, true);
   assert.deepEqual(names(published.global), ['public']);
   assert.deepEqual(names(published.home), ['secret']);
+});
+
+test('/release shows the latest stable release by default', async () => {
+  const { text } = await run('release', commands);
+  assert.match(text, /Release v1\.0\.0/);
+  assert.doesNotMatch(text, /PRE1/);
+});
+
+test('/release accepts a version without v, and the development build', async () => {
+  assert.match((await run('release', commands, { value: '1.2.0-pre1' })).text, /Prerelease/);
+  assert.match((await run('release', commands, { value: 'development' })).text, /v1\.3\.0\.1/);
+  assert.match((await run('release', commands, { value: '9.9' })).text, /could not find/);
+});
+
+test('/mod shows a mod picked from the list', async () => {
+  const { sent, text } = await run('mod', commands, { value: 'ksp:MechJeb2' });
+  assert.equal(sent[0]?.method, 'editReply');
+  assert.match(text, /Working\./);
+  assert.match(text, /github\.com\/MuMech/);
+});
+
+test('/mod shows errors without letting them break the layout', async () => {
+  const { text } = await run('mod', commands, { value: 'near future solar' });
+  assert.match(text, /Failed/);
+  assert.match(text, /Broken ''' zip/);
+});
+
+test('/mod suggests names when several mods match', async () => {
+  assert.match((await run('mod', commands, { value: 'near future' })).text, /Several mods match.*NearFutureSolar-Core/);
+});
+
+test('/mod explains when nothing was found', async () => {
+  assert.match((await run('mod', commands, { value: 'zzz' })).text, /could not find that mod/);
+  assert.match((await run('mod', commands, { value: '???' })).text, /could not find that mod/);
+});
+
+test('suggestions are sent while typing, and failures stay silent', async () => {
+  const { sent } = await run('mod', commands, { value: 'near fut', typing: true });
+  assert.deepEqual(sent, [{ method: 'respond', payload: [
+    { name: 'NearFutureSolar', value: 'ksp:NearFutureSolar' },
+    { name: 'NearFutureSolar-Core', value: 'ksp:NearFutureSolar-Core' }
+  ] }]);
+  assert.deepEqual((await run('mod', commands, { value: 'near', typing: true, replyFails: true })).errors, []);
 });

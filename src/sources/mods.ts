@@ -1,0 +1,212 @@
+import { CachedResource, githubHeaders, ResourceCache } from '../http.ts';
+
+export type Game = 'ksp' | 'ksp2';
+
+export interface ModStatus {
+  id: string;
+  game: Game;
+  /** Frozen mods stay installable, but new versions are not picked up. */
+  frozen: boolean;
+  failed: boolean;
+  error: string | undefined;
+  warnings: string | undefined;
+  /** When CKAN last checked the mod for updates. */
+  checkedAt: Date | undefined;
+  /** When a change to the mod was last added to CKAN. */
+  indexedAt: Date | undefined;
+  releasedAt: Date | undefined;
+  resources: Record<string, string>;
+}
+
+/** The part of a .ckan file that is shown to users. */
+export interface ModMetadata {
+  name: string;
+  abstract: string | undefined;
+  authors: string[];
+  version: string;
+  gameVersion: string;
+}
+
+export interface SpaceDockInfo {
+  downloads: number;
+  followers: number;
+}
+
+export interface ModDetails {
+  metadata: ModMetadata | undefined;
+  downloads: number | undefined;
+  spaceDock: SpaceDockInfo | undefined;
+}
+
+const MINUTE = 60_000;
+const META: Record<Game, string> = { ksp: 'KSP-CKAN/CKAN-meta/master', ksp2: 'KSP-CKAN/KSP2-CKAN-meta/main' };
+const STATUS_FILES: Record<Game, string> = { ksp: 'netkan.json', ksp2: 'netkan-ksp2.json' };
+
+export class ModSource {
+  readonly #githubToken: string | undefined;
+  readonly #statuses: CachedResource<ModStatus[]>[];
+  readonly #downloads: Record<Game, CachedResource<Record<string, number>>>;
+  readonly #files = new ResourceCache<string[]>();
+  readonly #metadata = new ResourceCache<ModMetadata>();
+  readonly #spaceDock = new ResourceCache<SpaceDockInfo>();
+
+  constructor(githubToken?: string) {
+    this.#githubToken = githubToken;
+
+    this.#statuses = (['ksp', 'ksp2'] as const).map(game => new CachedResource({
+      url: `https://status.ksp-ckan.space/status/${STATUS_FILES[game]}`,
+      maxAge: 5 * MINUTE,
+      parse: body => parseStatuses(body, game)
+    }));
+
+    const downloads = (game: Game) => new CachedResource({
+      url: `https://raw.githubusercontent.com/${META[game]}/download_counts.json`,
+      maxAge: 60 * MINUTE,
+      parse: body => JSON.parse(body) as Record<string, number>
+    });
+    this.#downloads = { ksp: downloads('ksp'), ksp2: downloads('ksp2') };
+  }
+
+  /** The status of every mod that CKAN knows. */
+  async all(): Promise<ModStatus[]> {
+    return (await Promise.all(this.#statuses.map(status => status.get()))).flat();
+  }
+
+  /** Extra information. Every part is optional, so one unavailable service doesn't hide the rest. */
+  async details(mod: ModStatus): Promise<ModDetails> {
+    const [metadata, downloads, spaceDock] = await Promise.allSettled([
+      this.#latestMetadata(mod),
+      this.#downloads[mod.game].get(),
+      this.#spaceDockInfo(mod)
+    ]);
+
+    return {
+      metadata: metadata.status === 'fulfilled' ? metadata.value : undefined,
+      downloads: downloads.status === 'fulfilled' ? downloads.value[mod.id] : undefined,
+      spaceDock: spaceDock.status === 'fulfilled' ? spaceDock.value : undefined
+    };
+  }
+
+  async #latestMetadata({ id, game }: ModStatus): Promise<ModMetadata | undefined> {
+    const [owner, repository, branch] = META[game].split('/');
+    const folder = encodeURIComponent(id);
+
+    const files = await this.#files.get({
+      url: `https://api.github.com/repos/${owner}/${repository}/contents/${folder}?ref=${branch}`,
+      maxAge: 10 * MINUTE,
+      headers: githubHeaders(this.#githubToken),
+      parse: body => (JSON.parse(body) as { name: string }[]).map(({ name }) => name)
+    });
+    const latest = latestFile(files, id);
+    if (!latest) return undefined;
+
+    return this.#metadata.get({
+      url: `https://raw.githubusercontent.com/${META[game]}/${folder}/${encodeURIComponent(latest)}`,
+      maxAge: 60 * MINUTE,
+      parse: parseMetadata
+    });
+  }
+
+  async #spaceDockInfo({ resources }: ModStatus): Promise<SpaceDockInfo | undefined> {
+    const id = /^https?:\/\/(?:www\.)?spacedock\.info\/mod\/(\d+)/i.exec(resources['spacedock'] ?? '')?.[1];
+    if (!id) return undefined;
+
+    return this.#spaceDock.get({
+      url: `https://spacedock.info/api/mod/${id}`,
+      maxAge: 30 * MINUTE,
+      parse: body => {
+        const { downloads, followers } = JSON.parse(body) as SpaceDockInfo;
+        return { downloads: Number(downloads), followers: Number(followers) };
+      }
+    });
+  }
+}
+
+export function parseStatuses(body: string, game: Game): ModStatus[] {
+  const mods = JSON.parse(body) as Record<string, Record<string, unknown>>;
+  const text = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : undefined;
+  const date = (value: unknown) => {
+    const parsed = new Date(text(value) ?? NaN);
+    return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+  };
+
+  return Object.entries(mods).map(([id, mod]) => ({
+    id,
+    game,
+    frozen: mod['frozen'] === true,
+    failed: mod['failed'] === true,
+    error: text(mod['last_error']),
+    warnings: text(mod['last_warnings']),
+    checkedAt: date(mod['last_inflated']),
+    indexedAt: date(mod['last_indexed']),
+    releasedAt: date(mod['release_date']),
+    resources: (mod['resources'] ?? {}) as Record<string, string>
+  }));
+}
+
+export function parseMetadata(body: string): ModMetadata {
+  const ckan = JSON.parse(body) as Record<string, string | undefined> & { author?: string | string[] };
+  const { ksp_version: exact, ksp_version_min: min, ksp_version_max: max } = ckan;
+
+  return {
+    name: ckan['name'] ?? ckan['identifier'] ?? 'Unknown',
+    abstract: ckan['abstract'],
+    authors: [ckan.author ?? []].flat(),
+    version: ckan['version'] ?? 'unknown',
+    gameVersion: exact ?? (min && max ? min === max ? min : `${min} to ${max}` : min ? `${min} or later` : max ? `up to ${max}` : 'any')
+  };
+}
+
+/** Finds mods by identifier. Ignores case, spaces and punctuation, best matches first. */
+export function searchMods(mods: readonly ModStatus[], query: string): ModStatus[] {
+  const wanted = normalize(query);
+  if (!wanted) return [];
+
+  const rank = (id: string) => id === wanted ? 0 : id.startsWith(wanted) ? 1 : 2;
+  return mods
+    .map(mod => ({ mod, id: normalize(mod.id) }))
+    .filter(({ id }) => id.includes(wanted))
+    .sort((a, b) => rank(a.id) - rank(b.id) || a.id.length - b.id.length || a.id.localeCompare(b.id))
+    .map(({ mod }) => mod);
+}
+
+export function normalize(value: string): string {
+  return value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+/** Picks the newest version from file names like "MechJeb2-2.15.1.0.ckan". */
+export function latestFile(files: readonly string[], id: string): string | undefined {
+  const version = (file: string) => file.slice(id.length + 1, -'.ckan'.length);
+
+  return files
+    .filter(file => file.startsWith(`${id}-`) && file.endsWith('.ckan'))
+    .reduce<string | undefined>((best, file) =>
+      best === undefined || compareVersions(version(file), version(best)) > 0 ? file : best, undefined);
+}
+
+/** Compares versions like CKAN does: first the epoch, then alternating text and numbers. */
+export function compareVersions(a: string, b: string): number {
+  // The epoch separator ':' is written as '-' in file names.
+  const split = (version: string) => {
+    const [, epoch = '0', rest = ''] = /^(?:(\d+)[-:](?=v?\d))?(.*)$/s.exec(version) ?? [];
+    return { epoch: Number(epoch), parts: rest.match(/\d+|\D+/g) ?? [] };
+  };
+  const left = split(a);
+  const right = split(b);
+  if (left.epoch !== right.epoch) return left.epoch - right.epoch;
+
+  for (let i = 0; i < Math.max(left.parts.length, right.parts.length); i++) {
+    const x = left.parts[i];
+    const y = right.parts[i];
+    if (x === undefined) return -1;
+    if (y === undefined) return 1;
+    if (x === y) continue;
+
+    const xIsNumber = /^\d/.test(x);
+    const yIsNumber = /^\d/.test(y);
+    if (xIsNumber !== yIsNumber) return xIsNumber ? -1 : 1;
+    if (!xIsNumber) return x < y ? -1 : 1;
+    if (Number(x) !== Number(y)) return Number(x) - Number(y);
+  }
+  return 0;
+}

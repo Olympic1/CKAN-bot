@@ -1,7 +1,9 @@
-import type { ChatInputCommandInteraction, RESTPostAPIChatInputApplicationCommandsJSONBody } from 'discord.js';
+import type { AutocompleteInteraction, ChatInputCommandInteraction, RESTPostAPIChatInputApplicationCommandsJSONBody } from 'discord.js';
 import type { Config } from '../config.ts';
 import type { Database } from '../database.ts';
 import type { Logger } from '../logger.ts';
+import type { ModSource } from '../sources/mods.ts';
+import type { ReleaseSource } from '../sources/releases.ts';
 
 /** Everything a command may need besides the interaction itself. */
 export interface Context {
@@ -9,6 +11,8 @@ export interface Context {
   database: Database;
   logger: Logger;
   commands: readonly Command[];
+  mods: Pick<ModSource, 'all' | 'details'>;
+  releases: Pick<ReleaseSource, 'published' | 'development'>;
 }
 
 export interface Command {
@@ -16,4 +20,6 @@ export interface Command {
   /** 'everywhere': any server that installs the bot. 'home': only the CKAN server. */
   scope: 'everywhere' | 'home';
   execute(interaction: ChatInputCommandInteraction, context: Context): Promise<void>;
+  /** Suggests values while the user is typing. Discord only waits three seconds. */
+  autocomplete?(interaction: AutocompleteInteraction, context: Context): Promise<void>;
 }

@@ -1,8 +1,9 @@
-import { MessageFlags, type ChatInputCommandInteraction, type Interaction } from 'discord.js';
+import { MessageFlags, type AutocompleteInteraction, type ChatInputCommandInteraction, type Interaction } from 'discord.js';
 import type { Context } from './commands/command.ts';
 
 /** Runs the command that belongs to an interaction. Never throws. */
 export async function handleInteraction(interaction: Interaction, context: Context): Promise<void> {
+  if (interaction.isAutocomplete()) return suggest(interaction, context);
   if (!interaction.isChatInputCommand()) return;
 
   const name = interaction.commandName;
@@ -27,6 +28,16 @@ export async function handleInteraction(interaction: Interaction, context: Conte
     // Replying can fail as well, for example when the interaction has expired.
     await replyPrivately(interaction, 'Something went wrong while running this command. Please try again later.')
       .catch((replyError: unknown) => context.logger.error(`Could not report the failure of /${name}.`, replyError));
+  }
+}
+
+async function suggest(interaction: AutocompleteInteraction, context: Context): Promise<void> {
+  try {
+    const command = context.commands.find(({ data }) => data.name === interaction.commandName);
+    await command?.autocomplete?.(interaction, context);
+  } catch (error) {
+    // The user can still type a value, so this is not worth reporting to them.
+    context.logger.warn(`Suggestions for /${interaction.commandName} failed.`, error);
   }
 }
 

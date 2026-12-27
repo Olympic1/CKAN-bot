@@ -8,6 +8,9 @@ test('applies defaults and trims values', () => {
   assert.deepEqual(loadConfig({ ...valid, DISCORD_TOKEN: ' token ' }), {
     token: 'token',
     homeGuildId: '123456789012345678',
+    releaseChannelId: undefined,
+    releaseEmoji: undefined,
+    githubToken: undefined,
     databasePath: 'data/ckan-bot.db',
     logLevel: 'info'
   });
