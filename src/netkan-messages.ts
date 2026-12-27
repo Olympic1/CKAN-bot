@@ -173,7 +173,7 @@ export function parseNetkanMessage(content: string): Notice[] {
   const inflation = /^New inflation (error|warnings) for (\S+): (.*)$/s.exec(text);
   if (inflation) {
     const [, kind, mod, message = ''] = inflation;
-    const lines = message.split('\n').map(line => line.trimEnd()).filter(line => line.trim() && !/^\s+at |^\s*---/.test(line));
+    const lines = messageLines(message);
     return kind === 'error'
       ? [explain('error', mod, lines.join(' '))]
       : lines.map(line => explain('warning', mod, line.trim()));
@@ -196,6 +196,16 @@ export function parseNetkanMessage(content: string): Notice[] {
     mod: undefined,
     detail
   }];
+}
+
+/** Explains the error of a mod that CKAN could not process. */
+export function explainError(mod: string, error: string): Notice {
+  return explain('error', mod, messageLines(error).join(' '));
+}
+
+/** Leaves out the lines that only say where in the code something happened. */
+function messageLines(message: string): string[] {
+  return message.split('\n').map(line => line.trimEnd()).filter(line => line.trim() && !/^\s+at |^\s*---/.test(line));
 }
 
 function explain(level: Notice['level'], mod: string | undefined, message: string): Notice {

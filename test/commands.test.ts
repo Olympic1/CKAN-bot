@@ -9,7 +9,7 @@ import { planDeployment } from '../src/deployment.ts';
 import { faqTopics } from '../src/faq.ts';
 import { handleInteraction } from '../src/interactions.ts';
 import { parseSearch, type IssueQuery } from '../src/sources/issues.ts';
-import { parseMetadata, parseStatuses } from '../src/sources/mods.ts';
+import { parseMetadata, parseStatuses, type ModStatus } from '../src/sources/mods.ts';
 import { parseDevelopmentBuild, parseReleases } from '../src/sources/releases.ts';
 
 const HOME = '123456789012345678';
@@ -45,7 +45,7 @@ function fakeCommand(name: string, scope: Command['scope'], execute: Command['ex
 }
 
 /** Runs a command against a minimal fake of a Discord interaction. */
-async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean; form?: Record<string, string>; button?: boolean; message?: { content: string; url: string; attachments: { name: string }[] }; selected?: string; mentioned?: string; tooFast?: boolean; catalogFails?: boolean; subcommand?: string; admin?: boolean; userSend?: () => Promise<void> } = {}) {
+async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean; form?: Record<string, string>; button?: boolean; message?: { content: string; url: string; attachments: { name: string }[] }; selected?: string; mentioned?: string; tooFast?: boolean; catalogFails?: boolean; allMods?: ModStatus[]; subcommand?: string; admin?: boolean; userSend?: () => Promise<void> } = {}) {
   const sent: { method: string; payload: unknown }[] = [];
   const errors: string[] = [];
   const searched: IssueQuery[] = [];
@@ -94,7 +94,7 @@ async function run(commandName: string, available: readonly Command[], options: 
     logger: { debug() {}, info() {}, warn() {}, error: message => void errors.push(message) },
     commands: available,
     limiter: { allow: () => !options.tooFast },
-    mods: { all: async () => mods, latest: async ({ id }) => {
+    mods: { all: async () => options.allMods ?? mods, latest: async ({ id }) => {
       if (options.catalogFails) throw new Error('offline');
       return parseMetadata(JSON.stringify({ name: `${id} name`, version: '1:2.0', author: ['Jeb', 'Bill', 'Bob'] }));
     }, details: async () => ({ metadata: undefined, downloads: undefined, spaceDock: undefined }), downloads: async () => ({ Small: 5, Big: 1000 }) },
@@ -386,4 +386,13 @@ test('/updates lists the newest releases first, also without metadata', async ()
   assert.doesNotMatch(text, /Future\*\*/);
 
   assert.match(description((await run('updates', commands, { catalogFails: true })).sent), /\*\*MechJeb2\*\* - <t:/);
+});
+
+test('/broken explains current errors, but not those of frozen mods', async () => {
+  const { sent, text } = await run('broken', commands);
+  assert.match(text, /can not update: 1/);
+  assert.match(description(sent), /NearFutureSolar.*Broken ''' zip/);
+  assert.doesNotMatch(text, /Old problem/);
+
+  assert.match((await run('broken', commands, { allMods: mods.filter(({ failed }) => !failed) })).text, /No broken mods/);
 });
