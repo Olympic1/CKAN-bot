@@ -7,6 +7,7 @@ A Discord bot for [CKAN](https://github.com/KSP-CKAN/CKAN), the mod manager for 
 * `/help` - Show what this bot can do.
 * `/faq` - Answer a common question about CKAN, with links to its wiki. The answers are in `src/faq.ts`.
 * `/mod` - Show the CKAN status of a mod.
+* `/updates` - Show the mods that were released or updated most recently.
 * `/release` - Show the latest CKAN release, or a specific version.
 * `/search` - Search the issues and pull requests of CKAN on GitHub.
 * `/stats` - Show some numbers about CKAN, its mods and GitHub.

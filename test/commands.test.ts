@@ -9,7 +9,7 @@ import { planDeployment } from '../src/deployment.ts';
 import { faqTopics } from '../src/faq.ts';
 import { handleInteraction } from '../src/interactions.ts';
 import { parseSearch, type IssueQuery } from '../src/sources/issues.ts';
-import { parseStatuses } from '../src/sources/mods.ts';
+import { parseMetadata, parseStatuses } from '../src/sources/mods.ts';
 import { parseDevelopmentBuild, parseReleases } from '../src/sources/releases.ts';
 
 const HOME = '123456789012345678';
@@ -18,8 +18,10 @@ const SUPPORT = '345678901234567890';
 const OTHER = '876543210987654321';
 
 const mods = parseStatuses(JSON.stringify({
-  MechJeb2: { failed: false, resources: { repository: 'https://github.com/MuMech/MechJeb2' } },
-  NearFutureSolar: { failed: true, last_error: 'Broken ``` zip' },
+  MechJeb2: { failed: false, release_date: '2026-01-02T00:00:00Z', resources: { repository: 'https://github.com/MuMech/MechJeb2' } },
+  Old: { failed: true, frozen: true, last_error: 'Old problem', release_date: '2020-01-01T00:00:00Z' },
+  Future: { failed: false, release_date: '2999-01-01T00:00:00Z' },
+  NearFutureSolar: { failed: true, release_date: '2026-01-03T00:00:00Z', last_error: 'Broken ``` zip' },
   'NearFutureSolar-Core': { failed: false, last_warnings: 'Careful' }
 }), 'ksp');
 const published = (tag: string, prerelease: boolean, date: string) => ({
@@ -43,7 +45,7 @@ function fakeCommand(name: string, scope: Command['scope'], execute: Command['ex
 }
 
 /** Runs a command against a minimal fake of a Discord interaction. */
-async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean; form?: Record<string, string>; button?: boolean; message?: { content: string; url: string; attachments: { name: string }[] }; selected?: string; mentioned?: string; tooFast?: boolean; subcommand?: string; admin?: boolean; userSend?: () => Promise<void> } = {}) {
+async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean; form?: Record<string, string>; button?: boolean; message?: { content: string; url: string; attachments: { name: string }[] }; selected?: string; mentioned?: string; tooFast?: boolean; catalogFails?: boolean; subcommand?: string; admin?: boolean; userSend?: () => Promise<void> } = {}) {
   const sent: { method: string; payload: unknown }[] = [];
   const errors: string[] = [];
   const searched: IssueQuery[] = [];
@@ -92,7 +94,10 @@ async function run(commandName: string, available: readonly Command[], options: 
     logger: { debug() {}, info() {}, warn() {}, error: message => void errors.push(message) },
     commands: available,
     limiter: { allow: () => !options.tooFast },
-    mods: { all: async () => mods, details: async () => ({ metadata: undefined, downloads: undefined, spaceDock: undefined }), downloads: async () => ({ Small: 5, Big: 1000 }) },
+    mods: { all: async () => mods, latest: async ({ id }) => {
+      if (options.catalogFails) throw new Error('offline');
+      return parseMetadata(JSON.stringify({ name: `${id} name`, version: '1:2.0', author: ['Jeb', 'Bill', 'Bob'] }));
+    }, details: async () => ({ metadata: undefined, downloads: undefined, spaceDock: undefined }), downloads: async () => ({ Small: 5, Big: 1000 }) },
     issues: {
       search: async query => { searched.push(query); return found; },
       countOpen: async repository => { if (repository === 'NetKAN') throw new Error('offline'); return 7; }
@@ -371,4 +376,14 @@ test('/help explains where to find the ticket command for messages', async () =>
   const { text } = await run('help', commands);
   assert.match(text, /Right-click a message/);
   assert.doesNotMatch(text, /\*\*\/Create ticket/);
+});
+
+const description = (sent: { payload: unknown }[]) => (sent[0]?.payload as { embeds: EmbedBuilder[] }).embeds[0]?.toJSON().description ?? '';
+
+test('/updates lists the newest releases first, also without metadata', async () => {
+  const text = description((await run('updates', commands)).sent);
+  assert.match(text, /\*\*NearFutureSolar name\*\* by Jeb and 2 more - <t:\d+:R> ❌ not available in CKAN yet\n- \*\*MechJeb2 name\*\* 2\.0 by Jeb and 2 more - <t:\d+:R>\n.*Old/);
+  assert.doesNotMatch(text, /Future\*\*/);
+
+  assert.match(description((await run('updates', commands, { catalogFails: true })).sent), /\*\*MechJeb2\*\* - <t:/);
 });

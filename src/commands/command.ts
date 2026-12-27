@@ -17,7 +17,7 @@ export interface Context {
   logger: Logger;
   commands: readonly Command[];
   limiter: Pick<RateLimiter, 'allow'>;
-  mods: Pick<ModSource, 'all' | 'details' | 'downloads'>;
+  mods: Pick<ModSource, 'all' | 'details' | 'downloads' | 'latest'>;
   issues: Pick<IssueSource, 'search' | 'countOpen'>;
   releases: Pick<ReleaseSource, 'published' | 'development'>;
 }

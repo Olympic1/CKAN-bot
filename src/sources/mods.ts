@@ -80,7 +80,7 @@ export class ModSource {
   /** Extra information. Every part is optional, so one unavailable service doesn't hide the rest. */
   async details(mod: ModStatus): Promise<ModDetails> {
     const [metadata, downloads, spaceDock] = await Promise.allSettled([
-      this.#latestMetadata(mod),
+      this.latest(mod),
       this.#downloads[mod.game].get(),
       this.#spaceDockInfo(mod)
     ]);
@@ -92,7 +92,8 @@ export class ModSource {
     };
   }
 
-  async #latestMetadata({ id, game }: ModStatus): Promise<ModMetadata | undefined> {
+  /** The metadata of the newest version. */
+  async latest({ id, game }: ModStatus): Promise<ModMetadata | undefined> {
     const [owner, repository, branch] = META[game].split('/');
     const folder = encodeURIComponent(id);
 

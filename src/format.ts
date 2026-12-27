@@ -37,3 +37,8 @@ export function shortenChangelog(changelog: string, max: number): { text: string
   // Don't end with a heading that has nothing below it.
   return { text: cut.trimEnd().replace(/(\n+#+ [^\n]*)+$/, ''), shortened: true };
 }
+
+/** Hides the epoch of a version, like the CKAN client does. The 1: in 1:2.0 only matters for sorting. */
+export function formatVersion(version: string): string {
+  return version.replace(/^\d+:/, '');
+}
