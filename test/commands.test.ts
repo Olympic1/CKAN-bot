@@ -464,3 +464,13 @@ test('/mod suggests versions of the right game', async () => {
   assert.deepEqual(await suggest('1.12', 'ksp:MechJeb2'), ['1.12.5', '1.12.4']);
   assert.deepEqual(await suggest('', 'ksp2:Mod'), ['0.2.2']);
 });
+
+test('/author marks mods with problems, also those that do not fit in the list', async () => {
+  const statuses = parseStatuses(JSON.stringify({ MechJeb2: { failed: true }, Small: { failed: true, frozen: true } }), 'ksp');
+  const text = description((await run('author', commands, { value: 'Sarbian', allMods: statuses })).sent);
+  assert.match(text, /\*\*Small\*\* 🧊/);
+  assert.match(text, /\*\*MechJeb 2\*\* ❌ 2\.15/);
+  assert.match(text, /❌ CKAN can not update: MechJeb 2\. .*\n🧊 .*: 1 mod\./);
+
+  assert.doesNotMatch(description((await run('author', commands, { value: 'Sarbian' })).sent), /❌|🧊/);
+});

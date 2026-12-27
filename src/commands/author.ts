@@ -4,6 +4,7 @@ import { authorKey, groupByAuthor, searchAuthors, type Author } from '../sources
 import type { Command, Context } from './command.ts';
 
 const MAX_MODS = 20;
+const MAX_FAILED = 10;
 
 export const author: Command = {
   data: new SlashCommandBuilder()
@@ -25,7 +26,7 @@ export const author: Command = {
     const matches = searchAuthors(groupByAuthor(await catalog.all()), query);
     const [best, ...others] = matches;
     if (best && (matches.length === 1 || authorKey(best.name) === authorKey(query))) {
-      const embed = authorEmbed(best, await loadDownloads({ mods, logger }));
+      const embed = authorEmbed(best, await loadDownloads({ mods, logger }), await loadStatuses({ mods, logger }));
       // Some authors are listed under several names.
       if (others.length) embed.setFooter({ text: truncate(`Similar names: ${others.slice(0, 5).map(({ name }) => name).join(', ')}`, 2048) });
       await interaction.editReply({ embeds: [embed] });
@@ -58,19 +59,42 @@ async function loadDownloads({ mods, logger }: Pick<Context, 'mods' | 'logger'>)
   return { ksp, ksp2 };
 }
 
-function authorEmbed({ name, mods }: Author, downloads: Downloads): EmbedBuilder {
+type Status = 'failed' | 'frozen';
+
+/** Mods without problems are left out. Also only extra information. */
+async function loadStatuses({ mods, logger }: Pick<Context, 'mods' | 'logger'>): Promise<Map<string, Status>> {
+  try {
+    // Frozen mods are no longer checked, so an error of one of those is old.
+    return new Map((await mods.all()).flatMap(({ id, game, frozen, failed }): [string, Status][] =>
+      frozen ? [[`${game}:${id}`, 'frozen']] : failed ? [[`${game}:${id}`, 'failed']] : []));
+  } catch (error) {
+    logger.warn('Could not load the statuses of the mods.', error);
+    return new Map();
+  }
+}
+
+function authorEmbed({ name, mods }: Author, downloads: Downloads, statuses: ReadonlyMap<string, Status>): EmbedBuilder {
   const sorted = mods
-    .map(mod => ({ ...mod, downloads: downloads[mod.game][mod.id] ?? 0 }))
+    .map(mod => ({ ...mod, downloads: downloads[mod.game][mod.id] ?? 0, status: statuses.get(`${mod.game}:${mod.id}`) }))
     .sort((a, b) => b.downloads - a.downloads || a.name.localeCompare(b.name));
   const total = sorted.reduce((sum, mod) => sum + mod.downloads, 0);
 
   const lines = sorted.slice(0, MAX_MODS).map(mod => [
     `- **${escapeMarkdown(truncate(mod.name, 80))}**`,
+    mod.status && (mod.status === 'failed' ? '❌' : '🧊'),
     mod.versions[0] && escapeMarkdown(truncate(formatVersion(mod.versions[0].version), 30)),
     mod.game === 'ksp2' && '[KSP 2]',
     mod.downloads > 0 && `- ${mod.downloads.toLocaleString('en')} downloads`
   ].filter(Boolean).join(' '));
   if (sorted.length > MAX_MODS) lines.push(`- and ${sorted.length - MAX_MODS} more`);
+
+  // Names them, as they may not be in the list above.
+  const failed = sorted.filter(({ status }) => status === 'failed').map(mod => escapeMarkdown(truncate(mod.name, 80)));
+  const frozen = sorted.filter(({ status }) => status === 'frozen').length;
+  const problems = [
+    failed.length && `❌ CKAN can not update: ${failed.slice(0, MAX_FAILED).join(', ')}${failed.length > MAX_FAILED ? ` and ${failed.length - MAX_FAILED} more` : ''}. See \`/mod\` for the reason.`,
+    frozen && `🧊 Frozen, so no longer checked for new versions: ${frozen} ${frozen === 1 ? 'mod' : 'mods'}.`
+  ].filter(Boolean).join('\n');
 
   return new EmbedBuilder()
     .setColor(0x117ea6)
@@ -78,6 +102,7 @@ function authorEmbed({ name, mods }: Author, downloads: Downloads): EmbedBuilder
     .setDescription([
       `**${mods.length}** ${mods.length === 1 ? 'mod' : 'mods'} in CKAN${total ? `, **${total.toLocaleString('en')}** downloads in total` : ''}`,
       lines.join('\n'),
+      problems,
       'Use `/mod` to see more about one of them.'
-    ].join('\n\n'));
+    ].filter(Boolean).join('\n\n'));
 }
