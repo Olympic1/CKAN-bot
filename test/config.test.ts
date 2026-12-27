@@ -7,7 +7,7 @@ const valid = { DISCORD_TOKEN: 'token', HOME_GUILD_ID: '123456789012345678' };
 test('applies defaults and trims values', () => {
   assert.deepEqual(loadConfig({ ...valid, DISCORD_TOKEN: ' token ' }), {
     token: 'token',
-    homeGuildId: '123456789012345678',
+    homeGuildIds: ['123456789012345678'],
     releaseChannelId: undefined,
     alertChannelId: undefined,
     releaseEmoji: undefined,
@@ -25,4 +25,11 @@ test('reports all problems at once', () => {
 test('rejects an invalid server ID without leaking the token', () => {
   assert.throws(() => loadConfig({ DISCORD_TOKEN: 'secret-value', HOME_GUILD_ID: 'ckan' }), (error: Error) =>
     error.message.includes('not a valid Discord server ID') && !error.message.includes('secret-value'));
+});
+
+test('accepts several home servers, but only if all are valid', () => {
+  const load = (ids: string) => loadConfig({ ...valid, HOME_GUILD_ID: ids });
+  assert.deepEqual(load('123456789012345678, 876543210987654321,123456789012345678,').homeGuildIds, ['123456789012345678', '876543210987654321']);
+  assert.throws(() => load('123456789012345678,ckan'), /not a valid Discord server ID/);
+  assert.throws(() => load(' , '), /HOME_GUILD_ID is missing/);
 });

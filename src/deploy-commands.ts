@@ -10,8 +10,16 @@ try {
   const rest = new REST().setToken(config.token);
   const { id } = await rest.get(Routes.currentApplication()) as APIApplication;
 
-  await rest.put(Routes.applicationGuildCommands(id, config.homeGuildId), { body: home });
-  console.info(`Registered ${home.length} command(s) on the home server.`);
+  for (const guildId of config.homeGuildIds) {
+    try {
+      await rest.put(Routes.applicationGuildCommands(id, guildId), { body: home });
+      console.info(`Registered ${home.length} command(s) on server ${guildId}.`);
+    } catch (error) {
+      // Usually the bot has not been added to this server yet, which should not hold back the others.
+      console.error(`Could not register commands on server ${guildId}. Has the bot been added to it? ${error instanceof Error ? error.message : String(error)}`);
+      process.exitCode = 1;
+    }
+  }
 
   if (global) {
     await rest.put(Routes.applicationCommands(id), { body: global });

@@ -18,7 +18,7 @@ Requires Node.js 24 or later. There is no build step, Node runs the TypeScript f
 
 1. Run `yarn install`.
 2. Copy `.env.example` to `.env` and fill in the values.
-3. Run `yarn deploy` to register the commands on the home server. Repeat this whenever a command is added or its description or options change.
+3. Run `yarn deploy` to register the commands on the servers in `HOME_GUILD_ID`. Repeat this whenever a command is added or its description or options change.
 4. Run `yarn start`, or `yarn dev` to restart on every change.
 
 `yarn deploy --global` publishes the general commands to every server that installs the bot.

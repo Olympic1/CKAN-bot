@@ -12,6 +12,7 @@ import { parseStatuses } from '../src/sources/mods.ts';
 import { parseDevelopmentBuild, parseReleases } from '../src/sources/releases.ts';
 
 const HOME = '123456789012345678';
+const TEST_SERVER = '234567890123456789';
 const OTHER = '876543210987654321';
 
 const mods = parseStatuses(JSON.stringify({
@@ -70,7 +71,7 @@ async function run(commandName: string, available: readonly Command[], options: 
 
   const database = new Database(':memory:');
   const context: Context = {
-    config: loadConfig({ DISCORD_TOKEN: 'token', HOME_GUILD_ID: HOME }),
+    config: loadConfig({ DISCORD_TOKEN: 'token', HOME_GUILD_ID: `${HOME},${TEST_SERVER}` }),
     database,
     logger: { debug() {}, info() {}, warn() {}, error: message => void errors.push(message) },
     commands: available,
@@ -212,4 +213,14 @@ test('/stats still works when one service is down', async () => {
   assert.match(text, /1\. Big - \*\*1,000\*\*/);
   assert.match(text, /\*\*7\*\* open issues/);
   assert.match(text, /NetKAN on GitHub","value":"Not available right now/);
+});
+
+test('server-only commands work on every home server', async () => {
+  let runs = 0;
+  const secret = fakeCommand('secret', 'home', async () => { runs++; });
+  for (const guildId of [HOME, TEST_SERVER, OTHER]) await run('secret', [secret], { guildId });
+  assert.equal(runs, 2);
+
+  assert.match((await run('help', [...commands, secret], { guildId: TEST_SERVER })).text, /secret/);
+  assert.doesNotMatch((await run('help', [...commands, secret], { guildId: OTHER })).text, /secret/);
 });

@@ -16,7 +16,8 @@ export async function handleInteraction(interaction: Interaction, context: Conte
       return;
     }
 
-    if (command.scope === 'home' && interaction.guildId !== context.config.homeGuildId) {
+    const isHome = interaction.guildId !== null && context.config.homeGuildIds.includes(interaction.guildId);
+    if (command.scope === 'home' && !isHome) {
       await replyPrivately(interaction, 'This command is only available on the CKAN server.');
       return;
     }

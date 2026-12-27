@@ -2,8 +2,8 @@ import { isLogLevel, type LogLevel } from './logger.ts';
 
 export interface Config {
   token: string;
-  /** The CKAN Discord server, the only place where 'home' commands are available. */
-  homeGuildId: string;
+  /** The servers where 'home' commands are available: the CKAN server and any test servers. */
+  homeGuildIds: string[];
   /** Where new CKAN releases are announced. */
   releaseChannelId: string | undefined;
   /** Where errors of the bot are reported. */
@@ -23,9 +23,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const token = env['DISCORD_TOKEN']?.trim() ?? '';
   if (!token) problems.push('DISCORD_TOKEN is missing.');
 
-  const homeGuildId = env['HOME_GUILD_ID']?.trim() ?? '';
-  if (!homeGuildId) problems.push('HOME_GUILD_ID is missing.');
-  else if (!isDiscordId(homeGuildId)) problems.push('HOME_GUILD_ID is not a valid Discord server ID.');
+  const homeGuildIds = [...new Set((env['HOME_GUILD_ID'] ?? '').split(',').map(id => id.trim()).filter(Boolean))];
+  if (!homeGuildIds.length) problems.push('HOME_GUILD_ID is missing.');
+  else if (!homeGuildIds.every(isDiscordId)) problems.push('HOME_GUILD_ID is not a valid Discord server ID, or a list of them separated by commas.');
 
   const releaseChannelId = env['RELEASE_CHANNEL_ID']?.trim() || undefined;
   if (releaseChannelId && !isDiscordId(releaseChannelId)) problems.push('RELEASE_CHANNEL_ID is not a valid Discord channel ID.');
@@ -45,7 +45,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 
   return {
     token,
-    homeGuildId,
+    homeGuildIds,
     releaseChannelId,
     alertChannelId,
     releaseEmoji,

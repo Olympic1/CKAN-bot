@@ -9,7 +9,7 @@ export const help: Command = {
   scope: 'everywhere',
 
   async execute(interaction, { commands, config }) {
-    const isHome = interaction.guildId === config.homeGuildId;
+    const isHome = interaction.guildId !== null && config.homeGuildIds.includes(interaction.guildId);
     const available = commands.filter(command => isHome || command.scope === 'everywhere');
 
     const embed = new EmbedBuilder()

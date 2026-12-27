@@ -19,7 +19,7 @@ export interface Context {
 
 export interface Command {
   data: RESTPostAPIChatInputApplicationCommandsJSONBody;
-  /** 'everywhere': any server that installs the bot. 'home': only the CKAN server. */
+  /** 'everywhere': any server that installs the bot. 'home': only the servers in HOME_GUILD_ID. */
   scope: 'everywhere' | 'home';
   execute(interaction: ChatInputCommandInteraction, context: Context): Promise<void>;
   /** Suggests values while the user is typing. Discord only waits three seconds. */
