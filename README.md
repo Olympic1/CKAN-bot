@@ -15,6 +15,8 @@ The bot also announces new releases, prereleases and development builds of CKAN 
 
 New members receive a direct message when `WELCOME_ENABLED` is `true`. For those who don't accept direct messages, use `/welcome button` in a channel.
 
+Messages of the NetKAN bot in `NETKAN_CHANNEL_ID` are grouped by problem, explained and posted in `NETKAN_SUMMARY_CHANNEL_ID`. This happens when no new message arrived for two minutes, or after fifteen minutes at the latest.
+
 Errors, such as an expired GitHub token, are reported in the channel set by `ALERT_CHANNEL_ID`. Preferably use a private channel.
 
 ## Running the bot

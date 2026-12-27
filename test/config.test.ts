@@ -11,6 +11,8 @@ test('applies defaults and trims values', () => {
     releaseChannelId: undefined,
     alertChannelId: undefined,
     supportChannelIds: [],
+    netkanChannelId: undefined,
+    netkanSummaryChannelId: undefined,
     welcomeEnabled: false,
     releaseEmoji: undefined,
     githubToken: undefined,
@@ -39,4 +41,8 @@ test('accepts several home servers, but only if all are valid', () => {
 test('the welcome message is only enabled on purpose', () => {
   assert.equal(loadConfig({ ...valid, WELCOME_ENABLED: 'True' }).welcomeEnabled, true);
   assert.throws(() => loadConfig({ ...valid, WELCOME_ENABLED: 'yes' }), /must be true or false/);
+});
+
+test('the channels for NetKAN messages belong together', () => {
+  assert.throws(() => loadConfig({ ...valid, NETKAN_CHANNEL_ID: '123456789012345678' }), /must be set together/);
 });

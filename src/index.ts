@@ -10,6 +10,7 @@ import { createGitHubFetch } from './github.ts';
 import { lockInstance } from './instance-lock.ts';
 import { handleInteraction } from './interactions.ts';
 import { createLogger } from './logger.ts';
+import { startNetkanDigest } from './netkan-digest.ts';
 import { startReleaseAnnouncer } from './release-announcer.ts';
 import { IssueSource } from './sources/issues.ts';
 import { ModSource } from './sources/mods.ts';
@@ -30,14 +31,19 @@ async function main(): Promise<void> {
   const context: Context = { config, database, logger, commands, mods, issues, releases };
 
   const client = new Client({
-    // Discord refuses the connection if GuildMembers is not enabled in the Developer Portal, so only ask for it when needed.
-    intents: [GatewayIntentBits.Guilds, ...(config.welcomeEnabled ? [GatewayIntentBits.GuildMembers] : [])],
+    // Discord refuses the connection if these are not enabled in the Developer Portal, so only ask for them when needed.
+    intents: [
+      GatewayIntentBits.Guilds,
+      ...(config.welcomeEnabled ? [GatewayIntentBits.GuildMembers] : []),
+      ...(config.netkanChannelId ? [GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent] : [])
+    ],
     // User-provided text must never be able to ping anyone.
     allowedMentions: { parse: [] }
   });
 
   let stopping = false;
   let stopAnnouncer = () => {};
+  let stopDigest = () => {};
 
   client.once(Events.ClientReady, async readyClient => {
     logger.info(`Logged in as ${readyClient.user.tag} on ${readyClient.guilds.cache.size} server(s).`);
@@ -54,7 +60,11 @@ async function main(): Promise<void> {
     mods.all().catch((error: unknown) => logger.warn('Could not load the mod list yet.', error));
 
     stopAnnouncer = await startReleaseAnnouncer(readyClient, context);
-    if (stopping) stopAnnouncer();
+    stopDigest = await startNetkanDigest(readyClient, context);
+    if (stopping) {
+      stopAnnouncer();
+      stopDigest();
+    }
   });
   client.on(Events.InteractionCreate, interaction => void handleInteraction(interaction, context));
   const welcomer = new Welcomer({ config, logger });
@@ -71,6 +81,7 @@ async function main(): Promise<void> {
 
     logger.info('Shutting down.');
     stopAnnouncer();
+    stopDigest();
     welcomer.stop();
     await client.destroy();
     database.close();

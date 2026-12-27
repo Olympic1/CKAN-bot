@@ -6,7 +6,8 @@ export async function openChannel(
   client: Client<true>,
   setting: string,
   id: string,
-  logger: Logger
+  logger: Logger,
+  permissions: readonly bigint[] = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks]
 ): Promise<GuildTextBasedChannel | undefined> {
   const channel = await client.channels.fetch(id).catch((error: unknown) => {
     logger.error(`The channel could not be opened. Check ${setting} and whether the bot can view the channel.`, error);
@@ -19,8 +20,7 @@ export async function openChannel(
     return undefined;
   }
 
-  const { ViewChannel, SendMessages, EmbedLinks } = PermissionFlagsBits;
-  const missing = channel.permissionsFor(client.user)?.missing([ViewChannel, SendMessages, EmbedLinks]) ?? [];
+  const missing = channel.permissionsFor(client.user)?.missing([...permissions]) ?? [];
   if (missing.length) logger.error(`Missing permissions in #${channel.name} (${setting}): ${missing.join(', ')}.`);
   return channel;
 }

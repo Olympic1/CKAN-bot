@@ -12,6 +12,9 @@ export interface Config {
   supportChannelIds: string[];
   /** Whether new members receive a direct message. */
   welcomeEnabled: boolean;
+  /** Where the NetKAN bot posts its messages, and where the summaries of those go. Either both are set or neither. */
+  netkanChannelId: string | undefined;
+  netkanSummaryChannelId: string | undefined;
   /** Custom emoji for release messages, written like <:name:id>. */
   releaseEmoji: string | undefined;
   /** Raises GitHub's limit on the number of requests. */
@@ -43,6 +46,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const welcomeEnabled = env['WELCOME_ENABLED']?.trim().toLowerCase() || 'false';
   if (!['true', 'false'].includes(welcomeEnabled)) problems.push('WELCOME_ENABLED must be true or false.');
 
+  const netkanChannelId = env['NETKAN_CHANNEL_ID']?.trim() || undefined;
+  const netkanSummaryChannelId = env['NETKAN_SUMMARY_CHANNEL_ID']?.trim() || undefined;
+  if (netkanChannelId && !isDiscordId(netkanChannelId)) problems.push('NETKAN_CHANNEL_ID is not a valid Discord channel ID.');
+  if (netkanSummaryChannelId && !isDiscordId(netkanSummaryChannelId)) problems.push('NETKAN_SUMMARY_CHANNEL_ID is not a valid Discord channel ID.');
+  if (!netkanChannelId !== !netkanSummaryChannelId) problems.push('NETKAN_CHANNEL_ID and NETKAN_SUMMARY_CHANNEL_ID must be set together.');
+
   const releaseEmoji = env['RELEASE_EMOJI']?.trim() || undefined;
   if (releaseEmoji && !/^<a?:\w+:\d{17,20}>$/.test(releaseEmoji)) problems.push('RELEASE_EMOJI must look like <:name:id>.');
 
@@ -59,6 +68,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     releaseChannelId,
     alertChannelId,
     supportChannelIds,
+    netkanChannelId,
+    netkanSummaryChannelId,
     welcomeEnabled: welcomeEnabled === 'true',
     releaseEmoji,
     githubToken: env['GITHUB_TOKEN']?.trim() || undefined,
