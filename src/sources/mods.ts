@@ -1,4 +1,4 @@
-import { CachedResource, githubHeaders, ResourceCache } from '../http.ts';
+import { CachedResource, ResourceCache, type Fetch } from '../http.ts';
 
 export type Game = 'ksp' | 'ksp2';
 
@@ -43,15 +43,15 @@ const META: Record<Game, string> = { ksp: 'KSP-CKAN/CKAN-meta/master', ksp2: 'KS
 const STATUS_FILES: Record<Game, string> = { ksp: 'netkan.json', ksp2: 'netkan-ksp2.json' };
 
 export class ModSource {
-  readonly #githubToken: string | undefined;
+  readonly #githubFetch: Fetch;
   readonly #statuses: CachedResource<ModStatus[]>[];
   readonly #downloads: Record<Game, CachedResource<Record<string, number>>>;
   readonly #files = new ResourceCache<string[]>();
   readonly #metadata = new ResourceCache<ModMetadata>();
   readonly #spaceDock = new ResourceCache<SpaceDockInfo>();
 
-  constructor(githubToken?: string) {
-    this.#githubToken = githubToken;
+  constructor(githubFetch: Fetch) {
+    this.#githubFetch = githubFetch;
 
     this.#statuses = (['ksp', 'ksp2'] as const).map(game => new CachedResource({
       url: `https://status.ksp-ckan.space/status/${STATUS_FILES[game]}`,
@@ -70,6 +70,11 @@ export class ModSource {
   /** The status of every mod that CKAN knows. */
   async all(): Promise<ModStatus[]> {
     return (await Promise.all(this.#statuses.map(status => status.get()))).flat();
+  }
+
+  /** Download counts by identifier, from all sites together. */
+  downloads(game: Game): Promise<Record<string, number>> {
+    return this.#downloads[game].get();
   }
 
   /** Extra information. Every part is optional, so one unavailable service doesn't hide the rest. */
@@ -94,7 +99,7 @@ export class ModSource {
     const files = await this.#files.get({
       url: `https://api.github.com/repos/${owner}/${repository}/contents/${folder}?ref=${branch}`,
       maxAge: 10 * MINUTE,
-      headers: githubHeaders(this.#githubToken),
+      fetch: this.#githubFetch,
       parse: body => (JSON.parse(body) as { name: string }[]).map(({ name }) => name)
     });
     const latest = latestFile(files, id);

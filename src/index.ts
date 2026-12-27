@@ -3,9 +3,11 @@ import type { Context } from './commands/command.ts';
 import { commands } from './commands/index.ts';
 import { loadConfig } from './config.ts';
 import { Database } from './database.ts';
+import { createGitHubFetch } from './github.ts';
 import { handleInteraction } from './interactions.ts';
 import { createLogger } from './logger.ts';
 import { startReleaseAnnouncer } from './release-announcer.ts';
+import { IssueSource } from './sources/issues.ts';
 import { ModSource } from './sources/mods.ts';
 import { ReleaseSource } from './sources/releases.ts';
 
@@ -13,9 +15,11 @@ async function main(): Promise<void> {
   const config = loadConfig(process.env);
   const logger = createLogger(config.logLevel);
   const database = new Database(config.databasePath);
-  const mods = new ModSource(config.githubToken);
-  const releases = new ReleaseSource(config.githubToken);
-  const context: Context = { config, database, logger, commands, mods, releases };
+  const githubFetch = createGitHubFetch(config.githubToken, logger);
+  const mods = new ModSource(githubFetch);
+  const issues = new IssueSource(githubFetch);
+  const releases = new ReleaseSource(githubFetch);
+  const context: Context = { config, database, logger, commands, mods, issues, releases };
 
   const client = new Client({
     intents: [GatewayIntentBits.Guilds],

@@ -1,9 +1,12 @@
+export type Fetch = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<Response>;
+
 export interface ResourceOptions<T> {
   url: string;
   /** How long a value is used before asking the server again, in milliseconds. */
   maxAge: number;
   parse: (body: string) => T;
-  headers?: Record<string, string>;
+  /** Used instead of the normal fetch, for example to sign in. */
+  fetch?: Fetch;
 }
 
 const TIMEOUT = 20_000;
@@ -29,12 +32,12 @@ export class CachedResource<T> {
   }
 
   async #refresh(): Promise<T> {
-    const { url, maxAge, parse, headers } = this.#options;
+    const { url, maxAge, parse, fetch: send = fetch } = this.#options;
     const cached = this.#cached;
 
     try {
-      const response = await fetch(url, {
-        headers: { 'User-Agent': 'CKAN-bot', ...headers, ...cached?.etag && { 'If-None-Match': cached.etag } },
+      const response = await send(url, {
+        headers: { 'User-Agent': 'CKAN-bot', ...cached?.etag && { 'If-None-Match': cached.etag } },
         signal: AbortSignal.timeout(TIMEOUT)
       });
 
@@ -76,8 +79,4 @@ export class ResourceCache<T> {
     }
     return resource.get();
   }
-}
-
-export function githubHeaders(token: string | undefined): Record<string, string> {
-  return { Accept: 'application/vnd.github+json', ...token && { Authorization: `Bearer ${token}` } };
 }

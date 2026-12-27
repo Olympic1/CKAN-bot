@@ -6,7 +6,7 @@ import { releaseMessage } from '../src/release-message.ts';
 import type { Release } from '../src/sources/releases.ts';
 
 const release = (version: string, day: number, kind: Release['kind'] = 'stable'): Release =>
-  ({ kind, version, name: undefined, changelog: '', url: 'https://example.com', publishedAt: new Date(Date.UTC(2026, 0, day)) });
+  ({ kind, version, name: undefined, changelog: '', url: 'https://example.com', publishedAt: new Date(Date.UTC(2026, 0, day)), downloads: 0 });
 const build = (version: string): Release => ({ ...release(version, 1, 'development'), publishedAt: undefined });
 
 function setup() {

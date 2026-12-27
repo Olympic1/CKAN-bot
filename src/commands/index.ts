@@ -3,5 +3,7 @@ import { help } from './help.ts';
 import { mod } from './mod.ts';
 import { ping } from './ping.ts';
 import { release } from './release.ts';
+import { search } from './search.ts';
+import { stats } from './stats.ts';
 
-export const commands: readonly Command[] = [help, mod, release, ping];
+export const commands: readonly Command[] = [help, mod, release, search, stats, ping];

@@ -1,4 +1,4 @@
-import { CachedResource, githubHeaders } from '../http.ts';
+import { CachedResource, type Fetch } from '../http.ts';
 
 export interface Release {
   kind: 'stable' | 'prerelease' | 'development';
@@ -9,6 +9,8 @@ export interface Release {
   url: string;
   /** Unknown for development builds. */
   publishedAt: Date | undefined;
+  /** Total for all files. Always 0 for development builds, as CKAN does not count those. */
+  downloads: number;
 }
 
 interface GitHubRelease {
@@ -19,6 +21,7 @@ interface GitHubRelease {
   prerelease: boolean;
   draft: boolean;
   published_at: string | null;
+  assets?: { download_count: number }[];
 }
 
 const MINUTE = 60_000;
@@ -28,11 +31,11 @@ export class ReleaseSource {
   readonly #published: CachedResource<Release[]>;
   readonly #development: CachedResource<Release>;
 
-  constructor(githubToken?: string) {
+  constructor(githubFetch: Fetch) {
     this.#published = new CachedResource({
       url: 'https://api.github.com/repos/KSP-CKAN/CKAN/releases?per_page=100',
       maxAge: 4 * MINUTE,
-      headers: githubHeaders(githubToken),
+      fetch: githubFetch,
       parse: parseReleases
     });
     // CKAN's own updater reads this file as well. These builds do not appear on GitHub.
@@ -63,7 +66,8 @@ export function parseReleases(body: string): Release[] {
       name: release.name && release.name !== release.tag_name ? release.name : undefined,
       changelog: release.body ?? '',
       url: release.html_url,
-      publishedAt: new Date(release.published_at!)
+      publishedAt: new Date(release.published_at!),
+      downloads: (release.assets ?? []).reduce((sum, asset) => sum + asset.download_count, 0)
     }))
     .sort((a, b) => b.publishedAt!.getTime() - a.publishedAt!.getTime());
 }
@@ -78,6 +82,7 @@ export function parseDevelopmentBuild(body: string): Release {
     name: undefined,
     changelog: changelog ?? '',
     url: `${DEVELOPMENT_BUILDS}/ckan.exe`,
-    publishedAt: undefined
+    publishedAt: undefined,
+    downloads: 0
   };
 }

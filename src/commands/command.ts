@@ -2,6 +2,7 @@ import type { AutocompleteInteraction, ChatInputCommandInteraction, RESTPostAPIC
 import type { Config } from '../config.ts';
 import type { Database } from '../database.ts';
 import type { Logger } from '../logger.ts';
+import type { IssueSource } from '../sources/issues.ts';
 import type { ModSource } from '../sources/mods.ts';
 import type { ReleaseSource } from '../sources/releases.ts';
 
@@ -11,7 +12,8 @@ export interface Context {
   database: Database;
   logger: Logger;
   commands: readonly Command[];
-  mods: Pick<ModSource, 'all' | 'details'>;
+  mods: Pick<ModSource, 'all' | 'details' | 'downloads'>;
+  issues: Pick<IssueSource, 'search' | 'countOpen'>;
   releases: Pick<ReleaseSource, 'published' | 'development'>;
 }
 

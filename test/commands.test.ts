@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Interaction } from 'discord.js';
+import type { EmbedBuilder, Interaction } from 'discord.js';
 import type { Command, Context } from '../src/commands/command.ts';
 import { commands } from '../src/commands/index.ts';
 import { loadConfig } from '../src/config.ts';
 import { Database } from '../src/database.ts';
 import { planDeployment } from '../src/deployment.ts';
 import { handleInteraction } from '../src/interactions.ts';
+import { parseSearch, type IssueQuery } from '../src/sources/issues.ts';
 import { parseStatuses } from '../src/sources/mods.ts';
 import { parseDevelopmentBuild, parseReleases } from '../src/sources/releases.ts';
 
@@ -25,6 +26,13 @@ const releases = parseReleases(JSON.stringify([
   published('v1.2.0-PRE1', true, '2026-03-01T00:00:00Z'),
   published('v1.0.0', false, '2026-02-01T00:00:00Z')
 ]));
+const found = {
+  url: 'https://github.com/search',
+  ...parseSearch(JSON.stringify({ total_count: 12, items: [{
+    number: 5, title: '[Bug] It `crashes`', html_url: 'https://github.com/KSP-CKAN/CKAN/pull/5', state: 'closed',
+    repository_url: 'https://api.github.com/repos/KSP-CKAN/CKAN', updated_at: '2026-01-01T00:00:00Z', pull_request: { merged_at: '2026-01-01T00:00:00Z' }
+  }] }))
+};
 const development = parseDevelopmentBuild('{"version":"v1.3.0.1","changelog":"New"}');
 
 function fakeCommand(name: string, scope: Command['scope'], execute: Command['execute'] = async () => {}): Command {
@@ -32,9 +40,10 @@ function fakeCommand(name: string, scope: Command['scope'], execute: Command['ex
 }
 
 /** Runs a command against a minimal fake of a Discord interaction. */
-async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; typing?: boolean } = {}) {
+async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean } = {}) {
   const sent: { method: string; payload: unknown }[] = [];
   const errors: string[] = [];
+  const searched: IssueQuery[] = [];
 
   const record = (method: string) => async (payload: unknown) => {
     if (options.replyFails) throw new Error('Unknown interaction');
@@ -49,7 +58,7 @@ async function run(commandName: string, available: readonly Command[], options: 
     client: { ws: { ping: -1 } },
     replied: false,
     deferred: false,
-    options: { getString: () => options.value ?? null, getFocused: () => options.value ?? '' },
+    options: { getString: (name: string) => options.values ? options.values[name] ?? null : options.value ?? null, getFocused: () => options.value ?? '' },
     isAutocomplete: () => options.typing ?? false,
     isChatInputCommand: () => !options.typing,
     deferReply: async () => { interaction.deferred = true; },
@@ -65,13 +74,17 @@ async function run(commandName: string, available: readonly Command[], options: 
     database,
     logger: { debug() {}, info() {}, warn() {}, error: message => void errors.push(message) },
     commands: available,
-    mods: { all: async () => mods, details: async () => ({ metadata: undefined, downloads: undefined, spaceDock: undefined }) },
+    mods: { all: async () => mods, details: async () => ({ metadata: undefined, downloads: undefined, spaceDock: undefined }), downloads: async () => ({ Small: 5, Big: 1000 }) },
+    issues: {
+      search: async query => { searched.push(query); return found; },
+      countOpen: async repository => { if (repository === 'NetKAN') throw new Error('offline'); return 7; }
+    },
     releases: { published: async () => releases, development: async () => development }
   };
   await handleInteraction(interaction as unknown as Interaction, context);
   database.close();
 
-  return { sent, errors, text: JSON.stringify(sent) };
+  return { sent, errors, searched, text: JSON.stringify(sent) };
 }
 
 test('command names are unique', () => {
@@ -182,4 +195,21 @@ test('suggestions are sent while typing, and failures stay silent', async () => 
     { name: 'NearFutureSolar-Core', value: 'ksp:NearFutureSolar-Core' }
   ] }]);
   assert.deepEqual((await run('mod', commands, { value: 'near', typing: true, replyFails: true })).errors, []);
+});
+
+test('/search passes the filters on and shows the results', async () => {
+  const { searched, sent } = await run('search', commands, { values: { text: 'crash', type: 'pr', state: 'closed' } });
+  assert.deepEqual(searched, [{ text: 'crash', repository: undefined, type: 'pr', state: 'closed' }]);
+
+  const [embed] = (sent[0]?.payload as { embeds: EmbedBuilder[] }).embeds;
+  assert.match(embed?.data.description ?? '', /🟣 \[\\\[Bug\\\] It \\`crashes\\`\]\(https.*\nCKAN #5 - merged pull request/);
+  assert.match(embed?.data.footer?.text ?? '', /1 of 12/);
+});
+
+test('/stats still works when one service is down', async () => {
+  const { text } = await run('stats', commands);
+  assert.match(text, /v1\.0\.0/);
+  assert.match(text, /1\. Big - \*\*1,000\*\*/);
+  assert.match(text, /\*\*7\*\* open issues/);
+  assert.match(text, /NetKAN on GitHub","value":"Not available right now/);
 });
