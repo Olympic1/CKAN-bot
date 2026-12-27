@@ -1,26 +1,51 @@
-import 'dotenv/config';
-import { BotClient } from './structures/BotClient';
-import { IHandler } from './structures/IHandler';
-import { handleException, handleRejection, handleWarning } from './utils/functions';
-import { validateEnv } from './utils/validateEnv';
+import { Client, Events, GatewayIntentBits } from 'discord.js';
+import type { Context } from './commands/command.ts';
+import { commands } from './commands/index.ts';
+import { loadConfig } from './config.ts';
+import { Database } from './database.ts';
+import { handleInteraction } from './interactions.ts';
+import { createLogger } from './logger.ts';
 
-(async () => {
-  // Validate environment variables
-  if (!validateEnv()) return;
+async function main(): Promise<void> {
+  const config = loadConfig(process.env);
+  const logger = createLogger(config.logLevel);
+  const database = new Database(config.databasePath);
+  const context: Context = { config, database, logger, commands };
 
-  // Create the bot
-  const client = new BotClient({ intents: ['GUILDS', 'GUILD_MEMBERS', 'GUILD_MESSAGES'] });
+  const client = new Client({
+    intents: [GatewayIntentBits.Guilds],
+    // User-provided text must never be able to ping anyone.
+    allowedMentions: { parse: [] }
+  });
 
-  // Register the events
-  const handler: IHandler = await require('./handlers/eventHandler');
-  await handler.execute(client);
+  client.once(Events.ClientReady, ({ user, guilds }) => logger.info(`Logged in as ${user.tag} on ${guilds.cache.size} server(s).`));
+  client.on(Events.InteractionCreate, interaction => void handleInteraction(interaction, context));
+  client.on(Events.Warn, message => logger.warn(message));
+  client.on(Events.Error, error => logger.error('Discord client error.', error));
 
-  // Handle errors
-  process.on('unhandledRejection', handleRejection);
-  process.on('uncaughtExceptionMonitor', handleException);
-  process.on('warning', handleWarning);
+  let stopping = false;
+  const stop = async () => {
+    if (stopping) return;
+    stopping = true;
 
-  // Log the bot in to Discord
-  return client.login(process.env.DISCORD_TOKEN)
-    .catch(error => client.logger.error('Er is een fout opgetreden bij het inloggen op Discord.', error));
-})();
+    logger.info('Shutting down.');
+    await client.destroy();
+    database.close();
+  };
+  process.on('SIGINT', () => void stop());
+  process.on('SIGTERM', () => void stop());
+
+  try {
+    await client.login(config.token);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}
+
+try {
+  await main();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+}

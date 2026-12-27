@@ -1,0 +1,22 @@
+import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
+import type { Command } from './command.ts';
+
+export const help: Command = {
+  data: new SlashCommandBuilder()
+    .setName('help')
+    .setDescription('Show what this bot can do.')
+    .toJSON(),
+  scope: 'everywhere',
+
+  async execute(interaction, { commands, config }) {
+    const isHome = interaction.guildId === config.homeGuildId;
+    const available = commands.filter(command => isHome || command.scope === 'everywhere');
+
+    const embed = new EmbedBuilder()
+      .setColor(0x117ea6)
+      .setTitle('CKAN bot')
+      .setDescription(available.map(({ data }) => `**/${data.name}** - ${data.description}`).join('\n'));
+
+    await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+  }
+};

@@ -1,0 +1,36 @@
+import { MessageFlags, type ChatInputCommandInteraction, type Interaction } from 'discord.js';
+import type { Context } from './commands/command.ts';
+
+/** Runs the command that belongs to an interaction. Never throws. */
+export async function handleInteraction(interaction: Interaction, context: Context): Promise<void> {
+  if (!interaction.isChatInputCommand()) return;
+
+  const name = interaction.commandName;
+  try {
+    const command = context.commands.find(({ data }) => data.name === name);
+
+    if (!command) {
+      context.logger.warn(`Unknown command /${name}, run "yarn deploy" to update the registered commands.`);
+      await replyPrivately(interaction, 'This command no longer exists.');
+      return;
+    }
+
+    if (command.scope === 'home' && interaction.guildId !== context.config.homeGuildId) {
+      await replyPrivately(interaction, 'This command is only available on the CKAN server.');
+      return;
+    }
+
+    await command.execute(interaction, context);
+  } catch (error) {
+    context.logger.error(`Command /${name} failed.`, error);
+
+    // Replying can fail as well, for example when the interaction has expired.
+    await replyPrivately(interaction, 'Something went wrong while running this command. Please try again later.')
+      .catch((replyError: unknown) => context.logger.error(`Could not report the failure of /${name}.`, replyError));
+  }
+}
+
+async function replyPrivately(interaction: ChatInputCommandInteraction, content: string): Promise<void> {
+  if (interaction.replied || interaction.deferred) await interaction.followUp({ content, flags: MessageFlags.Ephemeral });
+  else await interaction.reply({ content, flags: MessageFlags.Ephemeral });
+}

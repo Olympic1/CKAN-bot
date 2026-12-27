@@ -1,25 +1,26 @@
 # CKAN-bot
-[![](https://img.shields.io/badge/discord.js-v13.6.0-blue.svg?logo=npm)](https://www.npmjs.com/package/discord.js)
-[![](https://img.shields.io/badge/Powered%20by%20JetBrains-gray.svg?logo=webstorm)](https://www.jetbrains.com/webstorm/)
-[![GitHub](https://img.shields.io/github/license/Olympic1/CKAN-bot)](https://github.com/Olympic1/CKAN-bot/blob/master/LICENSE)
-[![Codacy Badge](https://app.codacy.com/project/badge/Grade/95e821d7e0c044ac851f5bf194a40e68)](https://www.codacy.com/gh/Olympic1/CKAN-bot/dashboard?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=Olympic1/CKAN-bot&amp;utm_campaign=Badge_Grade)
-[![CodeFactor](https://www.codefactor.io/repository/github/olympic1/ckan-bot/badge)](https://www.codefactor.io/repository/github/olympic1/ckan-bot)
-
--------------------------------------------------------------------------------
-
-A Discord bot for CKAN.
+A Discord bot for [CKAN](https://github.com/KSP-CKAN/CKAN), the mod manager for Kerbal Space Program.
 
 ## Commands
-The ckan bot has some commands to use:
-* Informative:
-    * `$help`    - Shows all the commands of the bot.
-    * `$info`    - Shows information about the bot.
+* `/help` - Show what this bot can do.
+* `/ping` - Check whether the bot is responding.
+
+## Running the bot
+Requires Node.js 24 or later. There is no build step, Node runs the TypeScript files directly.
+
+1. Run `yarn install`.
+2. Copy `.env.example` to `.env` and fill in the values.
+3. Run `yarn deploy` to register the commands on the home server. Repeat this whenever a command is added or its description or options change.
+4. Run `yarn start`, or `yarn dev` to restart on every change.
+
+`yarn deploy --global` publishes the general commands to every server that installs the bot.
+
+## Development
+Run `yarn typecheck`, `yarn lint` and `yarn test` before committing.
+
+The code of the previous, unfinished version is available under the `legacy` tag.
 
 ## License
-### Application
-CKAN-bot is licensed under the GNU AGPL 3.0 license.<br>
-See the [LICENSE](https://github.com/Olympic1/CKAN-bot/blob/master/LICENSE) file for more information.
+CKAN-bot is licensed under the MIT license. See the [LICENSE](LICENSE) file for more information.
 
-### Icon
-The icon used by this application was created by .<br>
-See the [LICENSE](https://github.com/Olympic1/CKAN-bot/blob/master/icon/LICENSE.txt) file for more information.
+For the icon, see its own [LICENSE](icon/LICENSE.txt) file.
