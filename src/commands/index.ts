@@ -1,3 +1,4 @@
+import { author } from './author.ts';
 import { broken } from './broken.ts';
 import type { Command } from './command.ts';
 import { faq } from './faq.ts';
@@ -13,4 +14,4 @@ import { ticket } from './ticket.ts';
 import { updates } from './updates.ts';
 import { welcome } from './welcome.ts';
 
-export const commands: readonly Command[] = [help, faq, mod, updates, broken, release, search, stats, ticket, messageTicket, invite, ping, welcome];
+export const commands: readonly Command[] = [help, faq, mod, author, updates, broken, release, search, stats, ticket, messageTicket, invite, ping, welcome];

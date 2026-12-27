@@ -8,6 +8,7 @@ import { Database } from '../src/database.ts';
 import { planDeployment } from '../src/deployment.ts';
 import { faqTopics } from '../src/faq.ts';
 import { handleInteraction } from '../src/interactions.ts';
+import type { CatalogMod } from '../src/sources/catalog.ts';
 import { parseSearch, type IssueQuery } from '../src/sources/issues.ts';
 import { parseMetadata, parseStatuses, type ModStatus } from '../src/sources/mods.ts';
 import { parseDevelopmentBuild, parseReleases } from '../src/sources/releases.ts';
@@ -24,6 +25,17 @@ const mods = parseStatuses(JSON.stringify({
   NearFutureSolar: { failed: true, release_date: '2026-01-03T00:00:00Z', last_error: 'Broken ``` zip' },
   'NearFutureSolar-Core': { failed: false, last_warnings: 'Careful' }
 }), 'ksp');
+const catalog: CatalogMod[] = [
+  {
+    id: 'MechJeb2', game: 'ksp', name: 'MechJeb 2', authors: ['Sarbian', 'r4m0n'],
+    versions: [
+      { version: '2.15', file: 'MechJeb2-2.15.ckan', games: { min: '1.8', max: '1.12' } },
+      { version: '2.9', file: 'MechJeb2-2.9.ckan', games: { min: '1.4', max: '1.7.3' } }
+    ]
+  },
+  { id: 'Small', game: 'ksp', name: 'Small', authors: ['sarbian'], versions: [] },
+  { id: 'Big', game: 'ksp', name: 'Big_', authors: ['Sarbian Two', 'R4m0n!'], versions: [] }
+];
 const published = (tag: string, prerelease: boolean, date: string) => ({
   tag_name: tag, name: tag, body: 'Changes', html_url: `https://example.com/${tag}`, prerelease, draft: false, published_at: date
 });
@@ -94,6 +106,7 @@ async function run(commandName: string, available: readonly Command[], options: 
     logger: { debug() {}, info() {}, warn() {}, error: message => void errors.push(message) },
     commands: available,
     limiter: { allow: () => !options.tooFast },
+    catalog: { all: async () => { if (options.catalogFails) throw new Error('offline'); return catalog; } },
     mods: { all: async () => options.allMods ?? mods, latest: async ({ id }) => {
       if (options.catalogFails) throw new Error('offline');
       return parseMetadata(JSON.stringify({ name: `${id} name`, version: '1:2.0', author: ['Jeb', 'Bill', 'Bob'] }));
@@ -395,4 +408,18 @@ test('/broken explains current errors, but not those of frozen mods', async () =
   assert.doesNotMatch(text, /Old problem/);
 
   assert.match((await run('broken', commands, { allMods: mods.filter(({ failed }) => !failed) })).text, /No broken mods/);
+});
+
+test('/author shows the mods of one author, most downloaded first', async () => {
+  const exact = description((await run('author', commands, { value: 'SARBIAN' })).sent);
+  assert.match(exact, /\*\*2\*\* mods.*\*\*5\*\* downloads/);
+  assert.match(exact, /Small.*5 downloads\n- \*\*MechJeb 2\*\* 2\.15/);
+
+  assert.match((await run('author', commands, { value: 'Sarbian' })).text, /Similar names: Sarbian Two/);
+  assert.match((await run('author', commands, { value: 'sarb' })).text, /Did you mean \*\*Sarbian\*\*, \*\*Sarbian Two\*\*/);
+  assert.match(description((await run('author', commands, { value: 'r4m0n' })).sent), /Big\\_.*1,000 downloads/);
+  assert.match((await run('author', commands, { value: '?!' })).text, /could not find an author/);
+
+  const { sent } = await run('author', commands, { typing: true, value: 'r4' });
+  assert.deepEqual(sent[0]?.payload, [{ name: 'r4m0n (2 mods)', value: 'r4m0n' }]);
 });

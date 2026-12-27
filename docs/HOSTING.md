@@ -1,5 +1,5 @@
 # Hosting the bot
-The bot is a single process that has to run all the time. It needs about 100 MB of memory, hardly any CPU, a small persistent disk and outgoing internet access. It is not a website, so no port has to be opened.
+The bot is a single process that has to run all the time. It needs about 200 MB of memory, hardly any CPU, a small persistent disk and outgoing internet access. It is not a website, so no port has to be opened.
 
 ## Installation
 Requires Git and [Docker](https://docs.docker.com/engine/install/) with Compose.

@@ -25,6 +25,13 @@ export interface ModMetadata {
   authors: string[];
   version: string;
   gameVersion: string;
+  games: GameRange;
+}
+
+/** The lowest and highest game version that a mod supports, or undefined for no limit. Both can be incomplete, like 1.12. */
+export interface GameRange {
+  min: string | undefined;
+  max: string | undefined;
 }
 
 export interface SpaceDockInfo {
@@ -152,15 +159,24 @@ export function parseStatuses(body: string, game: Game): ModStatus[] {
 
 export function parseMetadata(body: string): ModMetadata {
   const ckan = JSON.parse(body) as Record<string, string | undefined> & { author?: string | string[] };
-  const { ksp_version: exact, ksp_version_min: min, ksp_version_max: max } = ckan;
+  const { ksp_version: exact } = ckan;
+  const limit = (value: string | undefined) => value === 'any' ? undefined : value;
+  const min = limit(exact ?? ckan['ksp_version_min']);
+  const max = limit(exact ?? ckan['ksp_version_max']);
 
   return {
     name: ckan['name'] ?? ckan['identifier'] ?? 'Unknown',
     abstract: ckan['abstract'],
     authors: [ckan.author ?? []].flat(),
     version: ckan['version'] ?? 'unknown',
-    gameVersion: exact ?? (min && max ? min === max ? min : `${min} to ${max}` : min ? `${min} or later` : max ? `up to ${max}` : 'any')
+    gameVersion: describeRange(min, max),
+    games: { min, max }
   };
+}
+
+function describeRange(min: string | undefined, max: string | undefined): string {
+  if (min && max) return min === max ? min : `${min} to ${max}`;
+  return min ? `${min} or later` : max ? `up to ${max}` : 'any';
 }
 
 /** Finds mods by identifier. Ignores case, spaces and punctuation, best matches first. */

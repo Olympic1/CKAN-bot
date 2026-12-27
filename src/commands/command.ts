@@ -6,6 +6,7 @@ import type { Config } from '../config.ts';
 import type { Database } from '../database.ts';
 import type { Logger } from '../logger.ts';
 import type { RateLimiter } from '../rate-limiter.ts';
+import type { CatalogSource } from '../sources/catalog.ts';
 import type { IssueSource } from '../sources/issues.ts';
 import type { ModSource } from '../sources/mods.ts';
 import type { ReleaseSource } from '../sources/releases.ts';
@@ -17,6 +18,7 @@ export interface Context {
   logger: Logger;
   commands: readonly Command[];
   limiter: Pick<RateLimiter, 'allow'>;
+  catalog: Pick<CatalogSource, 'all'>;
   mods: Pick<ModSource, 'all' | 'details' | 'downloads' | 'latest'>;
   issues: Pick<IssueSource, 'search' | 'countOpen'>;
   releases: Pick<ReleaseSource, 'published' | 'development'>;

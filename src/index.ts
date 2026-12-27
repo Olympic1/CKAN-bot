@@ -13,6 +13,7 @@ import { createLogger } from './logger.ts';
 import { startNetkanDigest } from './netkan-digest.ts';
 import { RateLimiter } from './rate-limiter.ts';
 import { startReleaseAnnouncer } from './release-announcer.ts';
+import { CatalogSource } from './sources/catalog.ts';
 import { IssueSource } from './sources/issues.ts';
 import { ModSource } from './sources/mods.ts';
 import { ReleaseSource } from './sources/releases.ts';
@@ -26,11 +27,12 @@ async function main(): Promise<void> {
   const logger = config.alertChannelIds.length ? alerts.watch(localLogger) : localLogger;
   const database = new Database(config.databasePath);
   const githubFetch = createGitHubFetch(config.githubToken, logger);
+  const catalog = new CatalogSource();
   const mods = new ModSource(githubFetch);
   const issues = new IssueSource(githubFetch);
   const releases = new ReleaseSource(githubFetch);
   const limiter = new RateLimiter(5, 20_000);
-  const context: Context = { config, database, logger, commands, limiter, mods, issues, releases };
+  const context: Context = { config, database, logger, commands, limiter, catalog, mods, issues, releases };
 
   const client = new Client({
     // Discord refuses the connection if these are not enabled in the Developer Portal, so only ask for them when needed.
@@ -56,8 +58,9 @@ async function main(): Promise<void> {
       logger.info(`Reporting errors in ${alertChannels.map(channelLabel).join(', ')}.`);
     }
 
-    // Load the large mod list in advance, or the first suggestions would come too late.
+    // Load the large mod lists in advance, or the first suggestions would come too late.
     mods.all().catch((error: unknown) => logger.warn('Could not load the mod list yet.', error));
+    catalog.all().catch((error: unknown) => logger.warn('Could not load the authors yet.', error));
 
     stopAnnouncer = await startReleaseAnnouncer(readyClient, context);
     stopDigest = await startNetkanDigest(readyClient, context);
