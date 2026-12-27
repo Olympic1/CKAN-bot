@@ -1,12 +1,14 @@
-import { MessageFlags, type AutocompleteInteraction, type ChatInputCommandInteraction, type Interaction } from 'discord.js';
+import { MessageFlags, type AutocompleteInteraction, type ChatInputCommandInteraction, type Interaction, type ModalSubmitInteraction } from 'discord.js';
 import type { Context } from './commands/command.ts';
+
+type Respondable = ChatInputCommandInteraction | ModalSubmitInteraction;
 
 /** Runs the command that belongs to an interaction. Never throws. */
 export async function handleInteraction(interaction: Interaction, context: Context): Promise<void> {
   if (interaction.isAutocomplete()) return suggest(interaction, context);
-  if (!interaction.isChatInputCommand()) return;
+  if (!interaction.isChatInputCommand() && !interaction.isModalSubmit()) return;
 
-  const name = interaction.commandName;
+  const name = interaction.isModalSubmit() ? interaction.customId.split(':')[0] : interaction.commandName;
   try {
     const command = context.commands.find(({ data }) => data.name === name);
 
@@ -22,7 +24,8 @@ export async function handleInteraction(interaction: Interaction, context: Conte
       return;
     }
 
-    await command.execute(interaction, context);
+    if (interaction.isModalSubmit()) await command.submit?.(interaction, context);
+    else await command.execute(interaction, context);
   } catch (error) {
     context.logger.error(`Command /${name} failed.`, error);
 
@@ -42,7 +45,7 @@ async function suggest(interaction: AutocompleteInteraction, context: Context): 
   }
 }
 
-async function replyPrivately(interaction: ChatInputCommandInteraction, content: string): Promise<void> {
+async function replyPrivately(interaction: Respondable, content: string): Promise<void> {
   if (interaction.replied || interaction.deferred) await interaction.followUp({ content, flags: MessageFlags.Ephemeral });
   else await interaction.reply({ content, flags: MessageFlags.Ephemeral });
 }

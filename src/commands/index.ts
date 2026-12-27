@@ -5,5 +5,6 @@ import { ping } from './ping.ts';
 import { release } from './release.ts';
 import { search } from './search.ts';
 import { stats } from './stats.ts';
+import { ticket } from './ticket.ts';
 
-export const commands: readonly Command[] = [help, mod, release, search, stats, ping];
+export const commands: readonly Command[] = [help, mod, release, search, stats, ticket, ping];

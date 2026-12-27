@@ -7,6 +7,7 @@ A Discord bot for [CKAN](https://github.com/KSP-CKAN/CKAN), the mod manager for 
 * `/release` - Show the latest CKAN release, or a specific version.
 * `/search` - Search the issues and pull requests of CKAN on GitHub.
 * `/stats` - Show some numbers about CKAN, its mods and GitHub.
+* `/ticket` - Get help with reporting a problem or sharing an idea on GitHub. Only on the servers in `HOME_GUILD_ID`.
 * `/ping` - Check whether the bot is responding.
 
 The bot also announces new releases, prereleases and development builds of CKAN in the channel set by `RELEASE_CHANNEL_ID`.

@@ -61,7 +61,7 @@ export function searchEmbed(text: string, { total, issues, url }: SearchResult):
     .setFooter({ text: total > issues.length ? `Showing ${issues.length} of ${total.toLocaleString('en')} - click the title to see all` : `${total} found` });
 }
 
-function formatIssue({ repository, number, title, url, isPullRequest, state, updatedAt }: Issue): string {
+export function formatIssue({ repository, number, title, url, isPullRequest, state, updatedAt }: Issue): string {
   // Square brackets would end the text of the link too early.
   const label = escapeMarkdown(truncate(title, 100)).replace(/[[\]]/g, '\\$&');
 

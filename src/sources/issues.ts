@@ -20,6 +20,9 @@ export interface IssueQuery {
   repository?: Repository | undefined;
   type?: 'issue' | 'pr' | undefined;
   state?: 'open' | 'closed' | undefined;
+  titleOnly?: boolean;
+  /** The number of results, 10 by default. */
+  count?: number;
 }
 
 export interface SearchResult {
@@ -54,7 +57,7 @@ export class IssueSource {
   /** Searches CKAN's issues and pull requests, best matches first. */
   async search(query: IssueQuery): Promise<SearchResult> {
     const q = buildQuery(query);
-    const result = await this.#request(q, 10, 2 * MINUTE);
+    const result = await this.#request(q, query.count ?? 10, 2 * MINUTE);
     return { ...result, url: `https://github.com/search?${new URLSearchParams({ q, type: 'issues' })}` };
   }
 
@@ -74,13 +77,14 @@ export class IssueSource {
 }
 
 /** Builds a query that can't look outside CKAN's repositories, whatever the text contains. */
-export function buildQuery({ text, repository, type, state }: IssueQuery): string {
+export function buildQuery({ text, repository, type, state, titleOnly }: IssueQuery): string {
   return [
     // Without these characters the text can't contain qualifiers such as "repo:" or groups.
     text.replace(/[:()#]/g, ' ').replace(/\s+/g, ' ').trim(),
     ...(repository ? [repository] : REPOSITORIES).map(name => `repo:KSP-CKAN/${name}`),
     type && `is:${type}`,
-    state && `is:${state}`
+    state && `is:${state}`,
+    titleOnly && 'in:title'
   ].filter(Boolean).join(' ');
 }
 

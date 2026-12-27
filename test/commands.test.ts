@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { EmbedBuilder, Interaction } from 'discord.js';
+import type { AttachmentBuilder, EmbedBuilder, Interaction, ModalBuilder } from 'discord.js';
 import type { Command, Context } from '../src/commands/command.ts';
 import { commands } from '../src/commands/index.ts';
 import { loadConfig } from '../src/config.ts';
@@ -41,7 +41,7 @@ function fakeCommand(name: string, scope: Command['scope'], execute: Command['ex
 }
 
 /** Runs a command against a minimal fake of a Discord interaction. */
-async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean } = {}) {
+async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean; form?: Record<string, string> } = {}) {
   const sent: { method: string; payload: unknown }[] = [];
   const errors: string[] = [];
   const searched: IssueQuery[] = [];
@@ -54,6 +54,10 @@ async function run(commandName: string, available: readonly Command[], options: 
   };
   const interaction = {
     commandName,
+    customId: commandName,
+    fields: { getTextInputValue: (id: string) => options.form?.[id] ?? '' },
+    isModalSubmit: () => options.form !== undefined,
+    showModal: record('showModal'),
     guildId: options.guildId ?? HOME,
     createdTimestamp: 1_000,
     client: { ws: { ping: -1 } },
@@ -61,7 +65,7 @@ async function run(commandName: string, available: readonly Command[], options: 
     deferred: false,
     options: { getString: (name: string) => options.values ? options.values[name] ?? null : options.value ?? null, getFocused: () => options.value ?? '' },
     isAutocomplete: () => options.typing ?? false,
-    isChatInputCommand: () => !options.typing,
+    isChatInputCommand: () => !options.typing && !options.form,
     deferReply: async () => { interaction.deferred = true; },
     respond: record('respond'),
     reply: record('reply'),
@@ -223,4 +227,43 @@ test('server-only commands work on every home server', async () => {
 
   assert.match((await run('help', [...commands, secret], { guildId: TEST_SERVER })).text, /secret/);
   assert.doesNotMatch((await run('help', [...commands, secret], { guildId: OTHER })).text, /secret/);
+});
+
+test('/ticket opens a valid form for every type', async () => {
+  for (const type of ['bug', 'mod', 'feature', 'request']) {
+    const { sent } = await run('ticket', commands, { value: type });
+    assert.equal(sent[0]?.method, 'showModal');
+    // Validates the limits of Discord.
+    assert.equal((sent[0]?.payload as ModalBuilder).toJSON().custom_id, `ticket:${type}`);
+  }
+});
+
+test('a completed ticket gives a link to GitHub and similar issues', async () => {
+  const { sent, searched } = await run('ticket:bug', commands, { form: { title: 'CKAN crashes with a bug', 'what-happened': 'It closed' } });
+  assert.deepEqual(searched, [{ text: 'crashes OR bug', type: 'issue', titleOnly: true, count: 100 }]);
+
+  const { embeds: [embed], files } = sent[0]?.payload as { embeds: EmbedBuilder[]; files: unknown[] };
+  const url = new URL(embed?.toJSON().url ?? '');
+  assert.equal(url.pathname, '/KSP-CKAN/CKAN/issues/new');
+  assert.equal(url.searchParams.get('title'), '[Bug]: CKAN crashes with a bug');
+  assert.equal(url.searchParams.get('what-happened'), 'It closed');
+  assert.match(JSON.stringify(embed), /CKAN #5/);
+  assert.deepEqual(files, []);
+});
+
+test('requesting a mod that CKAN already has is pointed out', async () => {
+  assert.match((await run('ticket:request', commands, { form: { 'mod-name': 'Mech Jeb 2' } })).text, /in CKAN already.*MechJeb2/);
+  assert.doesNotMatch((await run('ticket:request', commands, { form: { 'mod-name': 'New Mod' } })).text, /in CKAN already/);
+});
+
+test('long answers are attached in full', async () => {
+  const { sent } = await run('ticket:bug', commands, { form: { title: 'Long', 'what-happened': 'é'.repeat(2000) } });
+  const { embeds, files } = sent[0]?.payload as { embeds: EmbedBuilder[]; files: AttachmentBuilder[] };
+  embeds[0]?.toJSON();
+  assert.match(String(files[0]?.attachment), /é{2000}/);
+});
+
+test('forms are also limited to the home servers', async () => {
+  const { text } = await run('ticket:bug', commands, { guildId: OTHER, form: { title: 'Test' } });
+  assert.match(text, /only available on the CKAN server/);
 });
