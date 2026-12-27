@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Database } from '../src/database.ts';
-import { announceNewReleases } from '../src/release-announcer.ts';
+import { announceNewReleases, prepareProgress } from '../src/release-announcer.ts';
 import { releaseMessage } from '../src/release-message.ts';
 import type { Release } from '../src/sources/releases.ts';
 
@@ -16,6 +16,8 @@ function setup() {
     sent: [] as string[],
     errors: 0,
     sending: true,
+    channels: ['main'],
+    broken: '',
     githubOnline: true
   };
   const database = new Database(':memory:');
@@ -32,14 +34,18 @@ function setup() {
         development: async () => state.development
       },
       emoji: undefined,
-      send: async message => {
-        if (!state.sending) throw new Error('Missing access');
-        state.sent.push(message.content?.split('\n')[0] ?? 'development build');
-      }
+      channels: state.channels.map(id => ({
+        id,
+        label: `#${id}`,
+        send: async message => {
+          if (!state.sending || state.broken === id) throw new Error('Missing access');
+          state.sent.push(`${id === 'main' ? '' : `${id}: `}${message.content?.split('\n')[0] ?? 'development build'}`);
+        }
+      }))
     });
     return state.sent;
   };
-  return { state, check };
+  return { state, check, database };
 }
 
 test('the first check announces nothing', async () => {
@@ -85,4 +91,35 @@ test('a release links to GitHub, with an optional emoji', () => {
   assert.deepEqual(releaseMessage(release('v1', 1), emoji), {
     content: `${emoji} **Release v1**\n\nSee changelog here:\n\nhttps://example.com`
   });
+});
+
+test('every channel has its own progress', async () => {
+  const { state, check } = setup();
+  state.channels = ['main', 'test'];
+  await check();
+
+  state.published = [release('v2', 2), release('v1', 1)];
+  state.broken = 'main';
+  assert.deepEqual(await check(), ['test: **Release v2**']);
+  assert.equal(state.errors, 1);
+
+  state.broken = '';
+  assert.deepEqual(await check(), ['**Release v2**']);
+
+  // A new channel does not receive what was announced before.
+  state.channels.push('new');
+  assert.deepEqual(await check(), []);
+});
+
+test('progress of the previous version is kept, and that of removed channels is not', async () => {
+  const { state, check, database } = setup();
+  database.setState('announced:release-date', '2026-01-01T00:00:00.000Z');
+  database.setState('announced:development-version', 'dev1');
+  prepareProgress(database, ['main']);
+
+  state.published = [release('v2', 2), release('v1', 1)];
+  assert.deepEqual(await check(), ['**Release v2**']);
+
+  prepareProgress(database, ['test']);
+  assert.deepEqual(database.stateKeys('announced:'), []);
 });

@@ -5,9 +5,9 @@ export interface Config {
   /** The servers where 'home' commands are available: the CKAN server and any test servers. */
   homeGuildIds: string[];
   /** Where new CKAN releases are announced. */
-  releaseChannelId: string | undefined;
+  releaseChannelIds: string[];
   /** Where errors of the bot are reported. */
-  alertChannelId: string | undefined;
+  alertChannelIds: string[];
   /** Where members can ask for help, at most one channel per server. */
   supportChannelIds: string[];
   /** Whether new members receive a direct message. */
@@ -34,14 +34,14 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   if (!homeGuildIds.length) problems.push('HOME_GUILD_ID is missing.');
   else if (!homeGuildIds.every(isDiscordId)) problems.push('HOME_GUILD_ID is not a valid Discord server ID, or a list of them separated by commas.');
 
-  const releaseChannelId = env['RELEASE_CHANNEL_ID']?.trim() || undefined;
-  if (releaseChannelId && !isDiscordId(releaseChannelId)) problems.push('RELEASE_CHANNEL_ID is not a valid Discord channel ID.');
-
-  const alertChannelId = env['ALERT_CHANNEL_ID']?.trim() || undefined;
-  if (alertChannelId && !isDiscordId(alertChannelId)) problems.push('ALERT_CHANNEL_ID is not a valid Discord channel ID.');
-
-  const supportChannelIds = splitList(env['SUPPORT_CHANNEL_ID']);
-  if (!supportChannelIds.every(isDiscordId)) problems.push('SUPPORT_CHANNEL_ID is not a valid Discord channel ID, or a list of them separated by commas.');
+  const channelIds = (name: string) => {
+    const ids = splitList(env[name]);
+    if (!ids.every(isDiscordId)) problems.push(`${name} is not a valid Discord channel ID, or a list of them separated by commas.`);
+    return ids;
+  };
+  const releaseChannelIds = channelIds('RELEASE_CHANNEL_ID');
+  const alertChannelIds = channelIds('ALERT_CHANNEL_ID');
+  const supportChannelIds = channelIds('SUPPORT_CHANNEL_ID');
 
   const welcomeEnabled = env['WELCOME_ENABLED']?.trim().toLowerCase() || 'false';
   if (!['true', 'false'].includes(welcomeEnabled)) problems.push('WELCOME_ENABLED must be true or false.');
@@ -65,8 +65,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   return {
     token,
     homeGuildIds,
-    releaseChannelId,
-    alertChannelId,
+    releaseChannelIds,
+    alertChannelIds,
     supportChannelIds,
     netkanChannelId,
     netkanSummaryChannelId,

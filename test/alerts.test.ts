@@ -7,10 +7,10 @@ afterEach(() => mock.timers.reset());
 function setup() {
   const state = { sent: [] as string[], failures: 0, online: true };
   const alerts = new Alerts({ error: () => { state.failures++; } }, ['secret-token', undefined]);
-  const connect = () => alerts.connect(async content => {
+  const connect = () => alerts.connect([async content => {
     if (!state.online) throw new Error('offline');
     state.sent.push(content);
-  });
+  }]);
   return { state, alerts, connect };
 }
 
@@ -74,4 +74,18 @@ test('tokens are hidden and messages fit within the limit of Discord', async () 
   await alerts.flush();
   assert.doesNotMatch(state.sent[0] ?? '', /secret-token/);
   assert.ok((state.sent[0]?.length ?? 0) <= 2000);
+});
+
+test('every channel receives the errors, also when another one fails', async () => {
+  const { state, alerts } = setup();
+  const sent: string[] = [];
+  const working = (name: string) => async () => void sent.push(name);
+  alerts.connect([working('first'), () => { throw new Error('offline'); }, working('third')]);
+
+  alerts.report('broken');
+  // Someone has seen it, so it is not repeated.
+  alerts.report('broken');
+  await alerts.flush();
+  assert.deepEqual(sent, ['first', 'third']);
+  assert.equal(state.failures, 1);
 });

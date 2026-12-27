@@ -14,13 +14,13 @@ A Discord bot for [CKAN](https://github.com/KSP-CKAN/CKAN), the mod manager for 
 * `/invite` - Add the commands of this bot to your own server.
 * `/ping` - Check whether the bot is responding.
 
-The bot also announces new releases, prereleases and development builds of CKAN in the channel set by `RELEASE_CHANNEL_ID`.
+The bot also announces new releases, prereleases and development builds of CKAN in the channels set by `RELEASE_CHANNEL_ID`.
 
 New members receive a direct message when `WELCOME_ENABLED` is `true`. For those who don't accept direct messages, use `/welcome button` in a channel.
 
 Messages of the NetKAN bot in `NETKAN_CHANNEL_ID` are grouped by problem, explained and posted in `NETKAN_SUMMARY_CHANNEL_ID`. This happens when no new message arrived for two minutes, or after fifteen minutes at the latest.
 
-Errors, such as an expired GitHub token, are reported in the channel set by `ALERT_CHANNEL_ID`. Preferably use a private channel.
+Errors, such as an expired GitHub token, are reported in the channels set by `ALERT_CHANNEL_ID`. Preferably use private channels.
 
 ## Adding the commands to your own server
 Use `/invite` on a server that has the commands. This adds the general commands only: the bot does not join your server, so it can not read messages there. See the [terms of service](TERMS.md) and the [privacy statement](PRIVACY.md).

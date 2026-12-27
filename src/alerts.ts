@@ -17,7 +17,7 @@ export class Alerts {
   readonly #secrets: string[];
   readonly #recent = new Map<string, { time: number; repeats: number }>();
   readonly #waiting: { key: string; content: string }[] = [];
-  #send: SendAlert | undefined;
+  #targets: readonly SendAlert[] = [];
   #sending: Promise<void> = Promise.resolve();
 
   constructor(logger: Pick<Logger, 'error'>, secrets: readonly (string | undefined)[] = []) {
@@ -54,9 +54,9 @@ export class Alerts {
     this.#sendWaiting();
   }
 
-  /** Starts sending, beginning with everything that was reported so far. */
-  connect(send: SendAlert): void {
-    this.#send = send;
+  /** Starts sending to every given channel, beginning with everything that was reported so far. */
+  connect(targets: readonly SendAlert[]): void {
+    this.#targets = targets;
     this.#sendWaiting();
   }
 
@@ -66,14 +66,18 @@ export class Alerts {
   }
 
   #sendWaiting(): void {
-    const send = this.#send;
-    if (!send) return;
+    const targets = this.#targets;
+    if (!targets.length) return;
 
     // One after the other, to keep the order.
     for (const { key, content } of this.#waiting.splice(0)) {
-      this.#sending = this.#sending.then(() => send(content)).then(() => {}, (error: unknown) => {
-        this.#recent.delete(key);
-        this.#logger.error('Could not report an error on Discord.', error);
+      this.#sending = this.#sending.then(async () => {
+        const results = await Promise.allSettled(targets.map(async send => send(content)));
+        const failed = results.filter(result => result.status === 'rejected');
+        for (const { reason } of failed) this.#logger.error('Could not report an error on Discord.', reason);
+
+        // Nobody has seen it, so report it again the next time.
+        if (failed.length === targets.length) this.#recent.delete(key);
       });
     }
   }

@@ -1,7 +1,7 @@
 import { Client, Events, GatewayIntentBits } from 'discord.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Alerts } from './alerts.ts';
-import { openChannel } from './channels.ts';
+import { channelLabel, openChannels } from './channels.ts';
 import type { Context } from './commands/command.ts';
 import { commands } from './commands/index.ts';
 import { loadConfig } from './config.ts';
@@ -23,7 +23,7 @@ async function main(): Promise<void> {
   const unlock = lockInstance(config.databasePath);
   const localLogger = createLogger(config.logLevel);
   const alerts = new Alerts(localLogger, [config.token, config.githubToken]);
-  const logger = config.alertChannelId ? alerts.watch(localLogger) : localLogger;
+  const logger = config.alertChannelIds.length ? alerts.watch(localLogger) : localLogger;
   const database = new Database(config.databasePath);
   const githubFetch = createGitHubFetch(config.githubToken, logger);
   const mods = new ModSource(githubFetch);
@@ -50,12 +50,10 @@ async function main(): Promise<void> {
   client.once(Events.ClientReady, async readyClient => {
     logger.info(`Logged in as ${readyClient.user.tag} on ${readyClient.guilds.cache.size} server(s).`);
 
-    if (config.alertChannelId) {
-      const channel = await openChannel(readyClient, 'ALERT_CHANNEL_ID', config.alertChannelId, localLogger);
-      if (channel) {
-        alerts.connect(content => channel.send(content));
-        logger.info(`Reporting errors in #${channel.name}.`);
-      }
+    const alertChannels = await openChannels(readyClient, 'ALERT_CHANNEL_ID', config.alertChannelIds, localLogger);
+    if (alertChannels.length) {
+      alerts.connect(alertChannels.map(channel => content => channel.send(content)));
+      logger.info(`Reporting errors in ${alertChannels.map(channelLabel).join(', ')}.`);
     }
 
     // Load the large mod list in advance, or the first suggestions would come too late.

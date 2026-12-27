@@ -8,8 +8,8 @@ test('applies defaults and trims values', () => {
   assert.deepEqual(loadConfig({ ...valid, DISCORD_TOKEN: ' token ' }), {
     token: 'token',
     homeGuildIds: ['123456789012345678'],
-    releaseChannelId: undefined,
-    alertChannelId: undefined,
+    releaseChannelIds: [],
+    alertChannelIds: [],
     supportChannelIds: [],
     netkanChannelId: undefined,
     netkanSummaryChannelId: undefined,
@@ -45,4 +45,11 @@ test('the welcome message is only enabled on purpose', () => {
 
 test('the channels for NetKAN messages belong together', () => {
   assert.throws(() => loadConfig({ ...valid, NETKAN_CHANNEL_ID: '123456789012345678' }), /must be set together/);
+});
+
+test('releases, errors and support can each have several channels', () => {
+  for (const [name, key] of [['RELEASE_CHANNEL_ID', 'releaseChannelIds'], ['ALERT_CHANNEL_ID', 'alertChannelIds'], ['SUPPORT_CHANNEL_ID', 'supportChannelIds']] as const) {
+    assert.deepEqual(loadConfig({ ...valid, [name]: '123456789012345678, 876543210987654321' })[key], ['123456789012345678', '876543210987654321']);
+    assert.throws(() => loadConfig({ ...valid, [name]: '123456789012345678,general' }), new RegExp(`${name} is not a valid`));
+  }
 });

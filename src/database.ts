@@ -29,6 +29,15 @@ export class Database {
       .run(key, value);
   }
 
+  deleteState(key: string): void {
+    this.#db.prepare('DELETE FROM state WHERE key = ?').run(key);
+  }
+
+  /** All keys that start with the given text. */
+  stateKeys(prefix: string): string[] {
+    return this.#db.prepare('SELECT key FROM state').all().map(row => String(row['key'])).filter(key => key.startsWith(prefix));
+  }
+
   close(): void {
     this.#db.close();
   }
