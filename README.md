@@ -1,3 +1,5 @@
+![CKAN bot - Mods for Kerbal Space Program](icon/banner.png)
+
 # CKAN-bot
 A Discord bot for [CKAN](https://github.com/KSP-CKAN/CKAN), the mod manager for Kerbal Space Program.
 
