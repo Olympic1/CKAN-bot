@@ -42,7 +42,7 @@ export const ticket: Command = {
       .map(({ id }) => [id, interaction.fields.getTextInputValue(id).trim()] as const)
       .filter(([, value]) => value));
     const [similar, existing] = await Promise.all([
-      findSimilar(type, answers, context),
+      findSimilar(type, form, answers, context),
       type === 'request' ? findExisting(answers, context) : undefined
     ]);
 
@@ -69,7 +69,7 @@ export function ticketModal(type: TicketType): ModalBuilder {
 }
 
 /** The ticket is more important than the suggestions, so a failed search only leaves those out. */
-async function findSimilar(type: TicketType, answers: Answers, { issues, logger }: Context): Promise<Issue[]> {
+async function findSimilar(type: TicketType, form: TicketForm, answers: Answers, { issues, logger }: Context): Promise<Issue[]> {
   const title = ticketTitle(answers);
   // For a new mod only issues with its full name matter.
   const words = type === 'request' ? [] : keywords(title);
@@ -77,7 +77,14 @@ async function findSimilar(type: TicketType, answers: Answers, { issues, logger 
   if (!text) return [];
 
   try {
-    const found = (await issues.search({ text, type: 'issue', titleOnly: true, count: 100 })).issues;
+    const found = (await issues.search({
+      text,
+      type: 'issue',
+      titleOnly: true,
+      count: 100,
+      // Problems with CKAN and its mods are often reported in the wrong one of both repositories.
+      repository: form.repository === 'CKAN-bot' ? form.repository : undefined
+    })).issues;
     return type === 'request' ? found.slice(0, 3) : mostSimilar(found, words);
   } catch (error) {
     logger.warn('Could not search for similar issues.', error);

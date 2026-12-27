@@ -237,7 +237,7 @@ test('server-only commands work on every home server', async () => {
 });
 
 test('/ticket opens a valid form for every type', async () => {
-  for (const type of ['bug', 'mod', 'feature', 'request']) {
+  for (const type of ['bug', 'mod', 'feature', 'request', 'botbug', 'botfeature']) {
     const { sent } = await run('ticket', commands, { value: type });
     assert.equal(sent[0]?.method, 'showModal');
     // Validates the limits of Discord.
@@ -247,7 +247,7 @@ test('/ticket opens a valid form for every type', async () => {
 
 test('a completed ticket gives a link to GitHub and similar issues', async () => {
   const { sent, searched } = await run('ticket:bug', commands, { form: { title: 'CKAN crashes with a bug', 'what-happened': 'It closed' } });
-  assert.deepEqual(searched, [{ text: 'crashes OR bug', type: 'issue', titleOnly: true, count: 100 }]);
+  assert.deepEqual(searched, [{ text: 'crashes OR bug', type: 'issue', titleOnly: true, count: 100, repository: undefined }]);
 
   const { embeds: [embed], files } = sent[0]?.payload as { embeds: EmbedBuilder[]; files: unknown[] };
   const url = new URL(embed?.toJSON().url ?? '');
@@ -303,4 +303,10 @@ test('/welcome preview sends a direct message, or explains why that failed', asy
 test('/help only lists management commands for people who can use them', async () => {
   assert.doesNotMatch((await run('help', commands)).text, /\/welcome/);
   assert.match((await run('help', commands, { admin: true })).text, /\/welcome/);
+});
+
+test('tickets about the bot only look at its own repository', async () => {
+  const { searched, text } = await run('ticket:botbug', commands, { form: { title: 'Wrong version shown', 'what-happened': 'Old' } });
+  assert.equal(searched[0]?.repository, 'CKAN-bot');
+  assert.match(text, /github\.com\/Olympic1\/CKAN-bot\/issues\/new/);
 });

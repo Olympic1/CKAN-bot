@@ -1,4 +1,4 @@
-import type { Repository } from './sources/issues.ts';
+import { fullName, type Repository } from './sources/issues.ts';
 
 export interface TicketField {
   /** The ID of the same field in the form on GitHub, or 'title'. */
@@ -13,8 +13,11 @@ export interface TicketForm {
   /** How the choice is shown in Discord. */
   name: string;
   repository: Repository;
-  /** File name in https://github.com/KSP-CKAN/.github/tree/master/.github/ISSUE_TEMPLATE */
-  template: string;
+  /**
+   * File name in https://github.com/KSP-CKAN/.github/tree/master/.github/ISSUE_TEMPLATE
+   * Without a template, the answers become the text of the issue.
+   */
+  template?: string;
   titlePrefix: string;
   /** Discord allows five fields, the rest has to be filled in on GitHub. */
   fields: readonly TicketField[];
@@ -74,6 +77,28 @@ export const ticketForms = {
       { id: 'mod-download', label: 'Download link' }
     ],
     remaining: 'Is it your own mod, and is it on SpaceDock? Then use the "add to CKAN" button there instead.'
+  },
+  botbug: {
+    name: 'A problem with this Discord bot',
+    repository: 'CKAN-bot',
+    titlePrefix: '[Bug]: ',
+    fields: [
+      { id: 'title', label: 'Short summary', hint: 'For example: /mod shows the wrong version' },
+      { id: 'command', label: 'Which command or message?', hint: 'For example: /mod name:MechJeb2', optional: true },
+      { id: 'what-happened', label: 'What happened?', hint: 'Also tell what you expected to happen.', long: true }
+    ],
+    remaining: 'Add a screenshot if you have one.'
+  },
+  botfeature: {
+    name: 'An idea for this Discord bot',
+    repository: 'CKAN-bot',
+    titlePrefix: '[Feature]: ',
+    fields: [
+      { id: 'title', label: 'Short summary' },
+      { id: 'suggestion', label: 'What should the bot be able to do?', long: true },
+      { id: 'problem', label: 'Why would that be useful?', long: true, optional: true }
+    ],
+    remaining: 'Check whether everything is clear.'
   }
 } as const satisfies Record<string, TicketForm>;
 
@@ -93,12 +118,17 @@ export function ticketTitle(answers: Answers): string {
 const MAX_URL = 2048;
 
 /**
- * Creates a link that opens CKAN's own form on GitHub with the answers filled in.
+ * Creates a link that opens a new issue on GitHub with the answers filled in, using CKAN's own forms where possible.
  * Answers are shortened if they don't fit, longest first.
  */
 export function ticketLink(form: TicketForm, answers: Answers): { url: string; shortened: boolean } {
   const values: Record<string, string> = { ...answers, title: form.titlePrefix + ticketTitle(answers) };
-  const build = () => `https://github.com/KSP-CKAN/${form.repository}/issues/new?${new URLSearchParams({ template: form.template, ...values })}`;
+  const build = () => {
+    const query = form.template
+      ? { template: form.template, ...values }
+      : { title: values['title'] ?? '', body: ticketBody(form, values) };
+    return `https://github.com/${fullName(form.repository)}/issues/new?${new URLSearchParams(query)}`;
+  };
 
   let url = build();
   let shortened = false;
@@ -111,6 +141,13 @@ export function ticketLink(form: TicketForm, answers: Answers): { url: string; s
     url = build();
   }
   return { url, shortened };
+}
+
+function ticketBody(form: TicketForm, answers: Answers): string {
+  return form.fields
+    .filter(({ id }) => id !== 'title' && answers[id])
+    .map(({ id, label }) => `### ${label}\n\n${answers[id]}`)
+    .join('\n\n');
 }
 
 /** All answers as plain text, for when they don't fit in the link. */

@@ -1,7 +1,12 @@
 import { ResourceCache, type Fetch } from '../http.ts';
 
 export const REPOSITORIES = ['CKAN', 'NetKAN'] as const;
-export type Repository = typeof REPOSITORIES[number];
+export type Repository = typeof REPOSITORIES[number] | 'CKAN-bot';
+
+/** This bot is not part of the CKAN organisation on GitHub. */
+export function fullName(repository: Repository): string {
+  return `${repository === 'CKAN-bot' ? 'Olympic1' : 'KSP-CKAN'}/${repository}`;
+}
 
 export type IssueState = 'open' | 'draft' | 'closed' | 'not planned' | 'merged';
 
@@ -76,12 +81,12 @@ export class IssueSource {
   }
 }
 
-/** Builds a query that can't look outside CKAN's repositories, whatever the text contains. */
+/** Builds a query that can't look outside the given repositories, whatever the text contains. */
 export function buildQuery({ text, repository, type, state, titleOnly }: IssueQuery): string {
   return [
     // Without these characters the text can't contain qualifiers such as "repo:" or groups.
     text.replace(/[:()#]/g, ' ').replace(/\s+/g, ' ').trim(),
-    ...(repository ? [repository] : REPOSITORIES).map(name => `repo:KSP-CKAN/${name}`),
+    ...(repository ? [repository] : REPOSITORIES).map(name => `repo:${fullName(name)}`),
     type && `is:${type}`,
     state && `is:${state}`,
     titleOnly && 'in:title'

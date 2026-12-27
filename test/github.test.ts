@@ -53,6 +53,7 @@ test('search text can not reach other repositories', () => {
     'crash repo other/project 12 repo:KSP-CKAN/CKAN repo:KSP-CKAN/NetKAN'
   );
   assert.equal(buildQuery({ text: '', repository: 'NetKAN', type: 'pr', state: 'open' }), 'repo:KSP-CKAN/NetKAN is:pr is:open');
+  assert.equal(buildQuery({ text: 'crash', repository: 'CKAN-bot' }), 'crash repo:Olympic1/CKAN-bot');
 });
 
 test('every state of an issue or pull request is recognised', () => {

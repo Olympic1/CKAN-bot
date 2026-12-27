@@ -37,3 +37,12 @@ test('only issues that share enough words are similar, best first', () => {
   assert.deepEqual(titles(['name']), ['Sort by name']);
   assert.deepEqual(titles(['dark', 'theme']), []);
 });
+
+test('without a form on GitHub, the answers become the text of the issue', () => {
+  const { pathname, searchParams } = new URL(ticketLink(ticketForms.botbug, { title: 'Broken', 'what-happened': 'Nothing\nat all' }).url);
+  assert.equal(pathname, '/Olympic1/CKAN-bot/issues/new');
+  assert.deepEqual(Object.fromEntries(searchParams), { title: '[Bug]: Broken', body: '### What happened?\n\nNothing\nat all' });
+
+  const long = ticketLink(ticketForms.botfeature, { title: 'Long', suggestion: 'é'.repeat(2000), problem: 'x'.repeat(2000) });
+  assert.ok(long.shortened && long.url.length <= 2048);
+});
