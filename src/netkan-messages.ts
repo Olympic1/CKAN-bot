@@ -186,13 +186,26 @@ export function parseNetkanMessage(content: string): Notice[] {
   // Download statistics, which are readable already.
   if (/^Top \d+ downloads for /.test(text)) return [];
 
+  // Says how busy it is, with other numbers every time.
+  const skipped = /^Run skipped for (\S+): (.+)$/s.exec(text);
+  if (skipped) {
+    const [, game, reason = ''] = skipped;
+    return [{
+      level: 'info',
+      title: 'NetKAN bot too busy',
+      advice: 'It skipped a round and tries again later. Nobody has to do anything.',
+      mod: undefined,
+      detail: `${game}: ${/in queue/.test(reason) ? 'too many messages in queue' : /cpu credit/.test(reason) ? 'cpu credit too low' : reason}`
+    }];
+  }
+
   // Of a Python error only the first and the last line say something.
   const lines = text.split('\n').filter(line => line.trim());
   const detail = lines.some(line => line.startsWith('Traceback')) ? `${lines[0]} ${lines.at(-1)}` : lines.join(' ');
   return [{
     level: 'error',
     title: 'Problem with the NetKAN bot itself',
-    advice: /^Run skipped/.test(text) ? 'It skips a round when it is too busy, and tries again later.' : 'This is not caused by one of the mods.',
+    advice: 'This is not caused by one of the mods.',
     mod: undefined,
     detail
   }];
@@ -252,8 +265,9 @@ function formatGroup(group: readonly Notice[], games: ReadonlyMap<string, Game>)
   const [first] = group;
   if (!first) return '';
 
-  // The same warning can be sent again shortly after.
-  const lines = [...new Set(group.map(notice => formatNotice(notice, games)))];
+  // The same problem is often sent many times.
+  const lines = [...Map.groupBy(group, notice => formatNotice(notice, games))]
+    .map(([line, same]) => same.length > 1 ? `${line} (${same.length} times)` : line);
   const shown = lines.slice(0, MODS_PER_GROUP);
   if (lines.length > shown.length) shown.push(`- and ${lines.length - shown.length} more`);
 

@@ -72,10 +72,12 @@ test('long texts that were cut into pieces are joined', () => {
   assert.equal(joinParts([start, 'New inflation error for Bar: y']).length, 2);
 });
 
-function setup() {
+function setup(options: { lastSentAt?: number } = {}) {
   mock.timers.enable({ apis: ['Date', 'setTimeout'] });
   const state = { sent: 0, saved: [] as string[], errors: 0, online: true };
   const digest = new NetkanDigest({
+    interval: 6 * 60 * 60_000,
+    ...options,
     mods: { all: async () => [] as ModStatus[] },
     logger: { debug() {}, info() {}, warn() {}, error: () => { state.errors++; } },
     send: async () => {
@@ -135,4 +137,40 @@ test('nothing is sent after stopping', async () => {
   await pass(20);
   assert.equal(state.sent, 0);
   assert.deepEqual(state.saved, []);
+});
+
+test('there are hours between two summaries', async () => {
+  const { state, add, pass } = setup();
+  add(1);
+  await pass(2);
+  assert.equal(state.sent, 1);
+
+  for (let i = 2; i <= 19; i++) {
+    await pass(20);
+    if (i < 19) add(i);
+  }
+  assert.equal(state.sent, 2);
+  assert.deepEqual(state.saved, ['1', '18']);
+});
+
+test('a restart does not cause an extra summary', async () => {
+  mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const lastSentAt = Date.now() - 5 * 60 * 60_000;
+  mock.timers.reset();
+  const { state, add, pass } = setup({ lastSentAt });
+  add(1);
+  await pass(59);
+  assert.equal(state.sent, 0);
+  await pass(1);
+  assert.equal(state.sent, 1);
+});
+
+test('repeated messages are counted, and a busy NetKAN bot is not an error', () => {
+  const notices = [
+    'Run skipped for ksp: cpu credit 197 below target 200', 'Run skipped for ksp: cpu credit 190 below target 200',
+    'Run skipped for ksp: 470 messages in queue exceeds 20', 'New inflation error for Foo: Something', 'New inflation error for Foo: Something'
+  ].flatMap(parseNetkanMessage);
+  const { title, description = '' } = netkanEmbeds(notices, new Map(), undefined)[0]!.toJSON();
+  assert.equal(title, 'NetKAN: 1 with errors');
+  assert.match(description, /Foo: `Something` \(2 times\)[^]*too busy[^]*`ksp: cpu credit too low` \(2 times\)\n- `ksp: too many messages in queue`$/);
 });

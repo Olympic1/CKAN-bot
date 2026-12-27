@@ -13,6 +13,7 @@ test('applies defaults and trims values', () => {
     supportChannelIds: [],
     netkanChannelId: undefined,
     netkanSummaryChannelId: undefined,
+    netkanSummaryHours: 6,
     welcomeEnabled: false,
     releaseEmoji: undefined,
     githubToken: undefined,
@@ -41,6 +42,11 @@ test('accepts several home servers, but only if all are valid', () => {
 test('the welcome message is only enabled on purpose', () => {
   assert.equal(loadConfig({ ...valid, WELCOME_ENABLED: 'True' }).welcomeEnabled, true);
   assert.throws(() => loadConfig({ ...valid, WELCOME_ENABLED: 'yes' }), /must be true or false/);
+});
+
+test('the time between summaries is a reasonable number of hours', () => {
+  assert.equal(loadConfig({ ...valid, NETKAN_SUMMARY_HOURS: '12' }).netkanSummaryHours, 12);
+  for (const value of ['-1', '1.5', '200', 'six']) assert.throws(() => loadConfig({ ...valid, NETKAN_SUMMARY_HOURS: value }), /NETKAN_SUMMARY_HOURS/);
 });
 
 test('the channels for NetKAN messages belong together', () => {

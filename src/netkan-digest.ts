@@ -1,4 +1,4 @@
-import { Events, PermissionFlagsBits, type Client, type EmbedBuilder, type Message } from 'discord.js';
+import { Events, PermissionFlagsBits, SnowflakeUtil, type Client, type EmbedBuilder, type Message } from 'discord.js';
 import { openChannel } from './channels.ts';
 import type { Context } from './commands/command.ts';
 import type { Logger } from './logger.ts';
@@ -16,6 +16,10 @@ export interface NetkanMessage {
 }
 
 export interface DigestOptions {
+  /** The time between two summaries, in milliseconds. */
+  interval: number;
+  /** When the previous summary was sent, if known. */
+  lastSentAt?: number;
   mods: Pick<ModSource, 'all'>;
   logger: Logger;
   send: (embed: EmbedBuilder) => Promise<unknown>;
@@ -23,25 +27,25 @@ export interface DigestOptions {
   save: (id: string) => void;
 }
 
-/** Collects messages until it has been quiet for a while, and then sends one summary. */
+/** Collects messages and sends them as one summary, with at least the chosen time between two summaries. */
 export class NetkanDigest {
   readonly #options: DigestOptions;
   readonly #messages = new Map<string, NetkanMessage>();
   #timer: NodeJS.Timeout | undefined;
   #firstAt = 0;
+  #lastSentAt: number;
   #sending = false;
   #stopped = false;
 
   constructor(options: DigestOptions) {
     this.#options = options;
+    this.#lastSentAt = options.lastSentAt ?? -Infinity;
   }
 
   add(message: NetkanMessage): void {
     if (!this.#messages.size) this.#firstAt = Date.now();
     this.#messages.set(message.id, message);
-
-    // Wait for more messages, but not forever.
-    this.#schedule(Math.max(0, Math.min(2 * MINUTE, this.#firstAt + 15 * MINUTE - Date.now())));
+    this.#schedule(this.#wait());
   }
 
   /** Messages that were not summarized yet are read again after a restart. */
@@ -65,17 +69,26 @@ export class NetkanDigest {
         const all = await mods.all().catch(() => []);
         const games = new Map(all.toReversed().map(({ id, game }) => [id, game]));
         for (const embed of netkanEmbeds(notices, games, messages[0]?.url)) await send(embed);
+        this.#lastSentAt = Date.now();
       }
 
       for (const { id } of messages) this.#messages.delete(id);
       this.#firstAt = Date.now();
       save(messages.at(-1)!.id);
+      // Some may have arrived while sending.
+      if (this.#messages.size) this.#schedule(this.#wait());
     } catch (error) {
       logger.error('Could not send the summary of the NetKAN messages, will retry.', error);
       this.#schedule(5 * MINUTE);
     } finally {
       this.#sending = false;
     }
+  }
+
+  #wait(): number {
+    // Related messages come shortly after each other, so wait until it is quiet, but not forever.
+    const quiet = Math.min(2 * MINUTE, this.#firstAt + 15 * MINUTE - Date.now());
+    return Math.max(0, quiet, this.#lastSentAt + this.#options.interval - Date.now());
   }
 
   #schedule(wait: number): void {
@@ -112,7 +125,11 @@ export async function startNetkanDigest(client: Client<true>, { config, database
   const target = await openChannel(client, 'NETKAN_SUMMARY_CHANNEL_ID', config.netkanSummaryChannelId, logger);
   if (!source || !target) return () => {};
 
+  const lastSummarized = database.getState(LAST_MESSAGE);
   const digest = new NetkanDigest({
+    interval: config.netkanSummaryHours * 60 * MINUTE,
+    // Close enough to when the summary was sent, so a restart doesn't cause an extra one.
+    ...lastSummarized !== undefined && { lastSentAt: SnowflakeUtil.timestampFrom(lastSummarized) },
     mods,
     logger,
     send: embed => target.send({ embeds: [embed] }),
@@ -129,7 +146,6 @@ export async function startNetkanDigest(client: Client<true>, { config, database
     digest.stop();
   };
 
-  const lastSummarized = database.getState(LAST_MESSAGE);
   if (lastSummarized === undefined) {
     // The first time, only look at what comes next.
     database.setState(LAST_MESSAGE, source.lastMessageId ?? '0');
@@ -147,6 +163,6 @@ export async function startNetkanDigest(client: Client<true>, { config, database
     }
   }
 
-  logger.info(`Summarizing NetKAN messages from #${source.name} in #${target.name}.`);
+  logger.info(`Summarizing NetKAN messages from #${source.name} in #${target.name}, at most every ${config.netkanSummaryHours} hour(s).`);
   return stop;
 }

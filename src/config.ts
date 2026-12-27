@@ -15,6 +15,8 @@ export interface Config {
   /** Where the NetKAN bot posts its messages, and where the summaries of those go. Either both are set or neither. */
   netkanChannelId: string | undefined;
   netkanSummaryChannelId: string | undefined;
+  /** The least number of hours between two summaries. */
+  netkanSummaryHours: number;
   /** Custom emoji for release messages, written like <:name:id>. */
   releaseEmoji: string | undefined;
   /** Raises GitHub's limit on the number of requests. */
@@ -52,6 +54,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   if (netkanSummaryChannelId && !isDiscordId(netkanSummaryChannelId)) problems.push('NETKAN_SUMMARY_CHANNEL_ID is not a valid Discord channel ID.');
   if (!netkanChannelId !== !netkanSummaryChannelId) problems.push('NETKAN_CHANNEL_ID and NETKAN_SUMMARY_CHANNEL_ID must be set together.');
 
+  const netkanSummaryHours = env['NETKAN_SUMMARY_HOURS']?.trim() || '6';
+  if (!/^\d{1,3}$/.test(netkanSummaryHours) || Number(netkanSummaryHours) > 168) problems.push('NETKAN_SUMMARY_HOURS must be a whole number from 0 to 168.');
+
   const releaseEmoji = env['RELEASE_EMOJI']?.trim() || undefined;
   if (releaseEmoji && !/^<a?:\w+:\d{17,20}>$/.test(releaseEmoji)) problems.push('RELEASE_EMOJI must look like <:name:id>.');
 
@@ -70,6 +75,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     supportChannelIds,
     netkanChannelId,
     netkanSummaryChannelId,
+    netkanSummaryHours: Number(netkanSummaryHours),
     welcomeEnabled: welcomeEnabled === 'true',
     releaseEmoji,
     githubToken: env['GITHUB_TOKEN']?.trim() || undefined,
