@@ -7,6 +7,7 @@ import { commands } from './commands/index.ts';
 import { loadConfig } from './config.ts';
 import { Database } from './database.ts';
 import { createGitHubFetch } from './github.ts';
+import { lockInstance } from './instance-lock.ts';
 import { handleInteraction } from './interactions.ts';
 import { createLogger } from './logger.ts';
 import { startReleaseAnnouncer } from './release-announcer.ts';
@@ -16,6 +17,7 @@ import { ReleaseSource } from './sources/releases.ts';
 
 async function main(): Promise<void> {
   const config = loadConfig(process.env);
+  const unlock = lockInstance(config.databasePath);
   const localLogger = createLogger(config.logLevel);
   const alerts = new Alerts(localLogger, [config.token, config.githubToken]);
   const logger = config.alertChannelId ? alerts.watch(localLogger) : localLogger;
@@ -64,6 +66,7 @@ async function main(): Promise<void> {
     stopAnnouncer();
     await client.destroy();
     database.close();
+    unlock();
   };
   process.on('SIGINT', () => void stop());
   process.on('SIGTERM', () => void stop());
