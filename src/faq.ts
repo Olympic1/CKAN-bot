@@ -10,6 +10,24 @@ export interface FaqTopic {
 
 /** Short versions of the CKAN wiki. When the wiki changes, change the answer as well. Discord allows 25 topics. */
 export const faqTopics: Readonly<Record<string, FaqTopic>> = {
+  ksp: {
+    name: 'I have a question about KSP or a KSP mod',
+    answer: [
+      'CKAN is only the program that installs mods. For help with the game, or with a mod that is installed but does not work as it should, you will get better answers in the KSP communities below.',
+      '',
+      'Is CKAN itself giving an error, or does a mod not install? Then ask on the CKAN Discord.'
+    ].join('\n'),
+    // CKAN itself links to the first two, the forum and its own server in its Help menu.
+    links: {
+      'KSP Discord': 'https://discord.gg/65hp7G7',
+      'KSP 2 Discord': 'https://discord.gg/ZbMp7RjVhU',
+      'KSP2 Redux Discord': 'https://discord.gg/8yq8d5VGQR',
+      'KSP Retooled Discord': 'https://discord.gg/Buhuu8Y5VQ',
+      'Kopernicus Discord': 'https://discord.gg/uA69S3zZqf',
+      'Forum for modded KSP': 'https://forum.kerbalspaceprogram.com/forum/70-ksp1-technical-support-pc-modded-installs/',
+      'CKAN Discord': 'https://discord.gg/Mb4nXQD'
+    }
+  },
   windows: {
     name: 'Installing CKAN on Windows',
     answer: [

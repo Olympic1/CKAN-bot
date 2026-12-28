@@ -23,10 +23,14 @@ export const faq: Command = {
     const topic = Object.hasOwn(faqTopics, id) ? faqTopics[id] : undefined;
     if (!topic) throw new Error(`Unknown topic "${id}".`);
 
+    const links = Object.entries(topic.links).map(([label, url]) => link(label, url));
+    // A long row of links is hard to read, so show those below each other.
+    const linkText = links.length > 4 ? links.map(item => `* ${item}`).join('\n') : links.join(' | ');
+
     const embed = new EmbedBuilder()
       .setColor(0x117ea6)
       .setTitle(topic.name)
-      .setDescription(`${topic.answer}\n\n${Object.entries(topic.links).map(([label, url]) => link(label, url)).join(' | ')}`);
+      .setDescription(`${topic.answer}\n\n${linkText}`);
 
     const user = interaction.options.getUser('for');
     await interaction.reply({
