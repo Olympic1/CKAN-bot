@@ -29,5 +29,22 @@ Repeat step 3 of the installation if commands were added or changed. After chang
 ## Data
 The database only remembers what was announced and summarized last. It is kept in the volume `data`, which survives updates. Without it the bot starts afresh: it announces nothing that was published before, and does not summarize older messages.
 
+## On Fly.io
+`fly.toml` holds the settings for [Fly.io](https://fly.io), which builds the image itself. A payment card is required, or the bot is stopped after five minutes. Change the name of the app in `fly.toml` for a copy of your own.
+
+```sh
+fly apps create <name>
+fly volumes create data --region iad --size 1
+fly secrets import --stage < .env
+fly deploy --ha=false
+```
+
+A new volume may only be writable for root, while the bot runs as `node`. If it can not open the database, run `fly ssh console -C "chown -R node:node /app/data"`.
+
+* **Updating:** `fly deploy --ha=false`. This uses the files in the folder, including changes that are not committed.
+* **Settings:** changes in `.env` only arrive after `fly secrets import < .env`.
+* **Log:** `fly logs`.
+* **Stopping:** `fly scale count 0` removes the machine and keeps the volume. `fly deploy --ha=false` starts the bot again.
+
 ## Without Docker
 Install Node.js 24 or later and Yarn 1, run `yarn install --production --frozen-lockfile` and let a service manager such as systemd keep `node --env-file=.env src/index.ts` running in the folder of the bot.

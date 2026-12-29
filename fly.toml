@@ -1,0 +1,17 @@
+# Runs the bot on Fly.io. See docs/HOSTING.md.
+app = "olympic1-ckan-bot"
+primary_region = "iad"
+
+# There is no [http_service]: the bot is not a website, and must never be stopped for a lack of visitors.
+
+[[mounts]]
+  source = "data"
+  destination = "/app/data"
+  snapshot_retention = 14
+
+[[restart]]
+  policy = "always"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
