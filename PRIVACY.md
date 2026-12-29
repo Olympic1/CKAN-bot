@@ -1,5 +1,5 @@
 # Privacy statement of the CKAN bot
-Last changed on 27 December 2026.
+Last changed on 29 December 2026.
 
 The bot keeps no profiles, shows no advertisements and does not sell data. This page explains what it does with your data.
 
@@ -18,13 +18,16 @@ If you only add the commands to your server, which is what `/invite` does, the b
 * **Messages.** The bot only processes the automatic messages of the NetKAN bot in one channel. Discord may also deliver other messages from channels that the bot can see. These are ignored and not stored.
 
 ## Errors
-When something goes wrong, technical details are written to a log and may be sent to a private Discord channel for the maintainers. These can contain what you entered in the command, or the answer of the bot. They are only used to solve the problem. The log is limited in size, so old entries disappear.
+When something goes wrong, technical details are written to a log and may be sent to a private Discord channel for the maintainers. These can contain what you entered in the command, or the answer of the bot. They are only used to solve the problem. Entries in the log disappear after about a week.
 
 ## Stored data
 The database only holds the last announced CKAN version and the ID of the last summarized message of the NetKAN bot. It contains no data about users.
 
+## Where the bot runs
+The bot runs on servers of [Fly.io](https://fly.io) in the United States, so everything described on this page is processed there. The database and the log are stored there as well. Fly.io makes a daily backup of the database, which is deleted after 14 days. Something that was removed from the database can remain in a backup until then.
+
 ## Other services
-[Discord](https://discord.com/privacy) and [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) have their own privacy statements.
+[Discord](https://discord.com/privacy), [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) and [Fly.io](https://fly.io/legal/privacy-policy/) have their own privacy statements.
 
 ## Questions
 Ask on the [CKAN Discord server](https://discord.gg/Mb4nXQD), or [open an issue](https://github.com/Olympic1/CKAN-bot/issues) if your question may be public. You can also ask there to remove something about you from the log or the private channel.
