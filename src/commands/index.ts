@@ -12,6 +12,7 @@ import { search } from './search.ts';
 import { stats } from './stats.ts';
 import { ticket } from './ticket.ts';
 import { updates } from './updates.ts';
+import { watch } from './watch.ts';
 import { welcome } from './welcome.ts';
 
-export const commands: readonly Command[] = [help, faq, mod, author, updates, broken, release, search, stats, ticket, messageTicket, invite, ping, welcome];
+export const commands: readonly Command[] = [help, faq, mod, author, updates, broken, watch, release, search, stats, ticket, messageTicket, invite, ping, welcome];

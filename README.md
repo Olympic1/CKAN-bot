@@ -10,6 +10,7 @@ A Discord bot for [CKAN](https://github.com/KSP-CKAN/CKAN), the mod manager for 
 * `/author` - Show the mods of an author.
 * `/updates` - Show the mods that were released or updated most recently.
 * `/broken` - Show the mods that CKAN can not update right now, and why.
+* `/watch` - Receive a direct message when a mod is updated, or when CKAN can not update it for more than three hours. Only on the servers in `HOME_GUILD_ID`, as the bot can not message members of other servers.
 * `/release` - Show the latest CKAN release, or a specific version.
 * `/search` - Search the issues and pull requests of CKAN on GitHub.
 * `/stats` - Show some numbers about CKAN, its mods and GitHub.

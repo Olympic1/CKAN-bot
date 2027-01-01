@@ -19,6 +19,8 @@ interface Explanation {
   advice: string;
   /** Shows only the first group of the pattern, or nothing if there is no group. */
   short?: boolean;
+  /** Usually solves itself soon. */
+  temporary?: boolean;
 }
 
 /** The first match counts, so the more specific ones come first. */
@@ -26,12 +28,14 @@ const explanations: readonly Explanation[] = [
   {
     pattern: /\(5\d\d\)|status 5\d\d|timed? ?out|NameResolutionFailure|ConnectFailure|Connection refused|request was canceled/i,
     title: 'Website could not be reached',
-    advice: 'Usually temporary. Only look into it if the message keeps coming back.'
+    advice: 'Usually temporary. Only look into it if the message keeps coming back.',
+    temporary: true
   },
   {
     pattern: /rate limit|\((?:403|429)\)|status (?:403|429)/i,
     title: 'Website refused the request',
-    advice: 'Often caused by too many requests, and then it solves itself. Otherwise the page may have become private.'
+    advice: 'Often caused by too many requests, and then it solves itself. Otherwise the page may have become private.',
+    temporary: true
   },
   {
     pattern: /No files found matching (.+?) to install/,
@@ -214,6 +218,10 @@ export function parseNetkanMessage(content: string): Notice[] {
 /** Explains the error of a mod that CKAN could not process. */
 export function explainError(mod: string, error: string): Notice {
   return explain('error', mod, messageLines(error).join(' '));
+}
+
+export function isTemporary(error: string): boolean {
+  return explanations.find(({ pattern }) => pattern.test(error))?.temporary ?? false;
 }
 
 /** Leaves out the lines that only say where in the code something happened. */

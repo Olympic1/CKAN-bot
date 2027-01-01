@@ -17,6 +17,7 @@ import { CatalogSource } from './sources/catalog.ts';
 import { IssueSource } from './sources/issues.ts';
 import { ModSource } from './sources/mods.ts';
 import { ReleaseSource } from './sources/releases.ts';
+import { startWatcher } from './watcher.ts';
 import { Welcomer } from './welcome.ts';
 
 async function main(): Promise<void> {
@@ -48,6 +49,7 @@ async function main(): Promise<void> {
   let stopping = false;
   let stopAnnouncer = () => {};
   let stopDigest = () => {};
+  let stopWatcher = () => {};
 
   client.once(Events.ClientReady, async readyClient => {
     logger.info(`Logged in as ${readyClient.user.tag} on ${readyClient.guilds.cache.size} server(s).`);
@@ -64,6 +66,8 @@ async function main(): Promise<void> {
 
     stopAnnouncer = await startReleaseAnnouncer(readyClient, context);
     stopDigest = await startNetkanDigest(readyClient, context);
+    // The database is closed when stopping.
+    if (!stopping) stopWatcher = startWatcher(readyClient, context);
     if (stopping) {
       stopAnnouncer();
       stopDigest();
@@ -85,6 +89,7 @@ async function main(): Promise<void> {
     logger.info('Shutting down.');
     stopAnnouncer();
     stopDigest();
+    stopWatcher();
     welcomer.stop();
     await client.destroy();
     database.close();

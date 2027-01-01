@@ -27,7 +27,7 @@ docker compose up --build --detach
 Repeat step 3 of the installation if commands were added or changed. After changing `.env`, only the second line is needed.
 
 ## Data
-The database only remembers what was announced and summarized last. It is kept in the volume `data`, which survives updates. Without it the bot starts afresh: it announces nothing that was published before, and does not summarize older messages.
+The database remembers what was announced and summarized last, and which mods users watch with `/watch`. It is kept in the volume `data`, which survives updates. Without it the bot starts afresh: it announces nothing that was published before, does not summarize older messages, and users have to choose their mods again.
 
 ## On Fly.io
 `fly.toml` holds the settings for [Fly.io](https://fly.io), which builds the image itself. A payment card is required, or the bot is stopped after five minutes. Change the name of the app in `fly.toml` for a copy of your own.

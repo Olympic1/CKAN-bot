@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { DiscordAPIError, MessageFlags, type AttachmentBuilder, type EmbedBuilder, type Interaction, type ModalBuilder } from 'discord.js';
 import type { Command, Context } from '../src/commands/command.ts';
 import { commands } from '../src/commands/index.ts';
+import { watch as watchCommand } from '../src/commands/watch.ts';
 import { loadConfig } from '../src/config.ts';
 import { Database } from '../src/database.ts';
 import { planDeployment } from '../src/deployment.ts';
@@ -57,7 +58,7 @@ function fakeCommand(name: string, scope: Command['scope'], execute: Command['ex
 }
 
 /** Runs a command against a minimal fake of a Discord interaction. */
-async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean; form?: Record<string, string>; button?: boolean; message?: { content: string; url: string; attachments: { name: string }[] }; selected?: string; mentioned?: string; tooFast?: boolean; catalogFails?: boolean; metadata?: ModMetadata; focused?: string; allMods?: ModStatus[]; subcommand?: string; admin?: boolean; userSend?: () => Promise<void> } = {}) {
+async function run(commandName: string, available: readonly Command[], options: { guildId?: string; replyFails?: boolean; value?: string; values?: Record<string, string>; typing?: boolean; form?: Record<string, string>; button?: boolean; message?: { content: string; url: string; attachments: { name: string }[] }; selected?: string; mentioned?: string; tooFast?: boolean; catalogFails?: boolean; metadata?: ModMetadata; focused?: string; allMods?: ModStatus[]; subcommand?: string; admin?: boolean; userSend?: () => Promise<void>; database?: Database } = {}) {
   const sent: { method: string; payload: unknown }[] = [];
   const errors: string[] = [];
   const searched: IssueQuery[] = [];
@@ -100,7 +101,7 @@ async function run(commandName: string, available: readonly Command[], options: 
     followUp: record('followUp')
   };
 
-  const database = new Database(':memory:');
+  const database = options.database ?? new Database(':memory:');
   const context: Context = {
     config: loadConfig({ DISCORD_TOKEN: 'token', HOME_GUILD_ID: `${HOME},${TEST_SERVER}`, SUPPORT_CHANNEL_ID: `456789012345678901,${SUPPORT}` }),
     database,
@@ -119,7 +120,7 @@ async function run(commandName: string, available: readonly Command[], options: 
     releases: { published: async () => releases, development: async () => development }
   };
   await handleInteraction(interaction as unknown as Interaction, context);
-  database.close();
+  if (!options.database) database.close();
 
   return { sent, errors, searched, files, text: JSON.stringify(sent) };
 }
@@ -473,4 +474,43 @@ test('/author marks mods with problems, also those that do not fit in the list',
   assert.match(text, /❌ CKAN can not update: MechJeb 2\. .*\n🧊 .*: 1 mod\./);
 
   assert.doesNotMatch(description((await run('author', commands, { value: 'Sarbian' })).sent), /❌|🧊/);
+});
+
+test('/watch adds, lists and removes mods', async () => {
+  const database = new Database(':memory:');
+  const watch = (subcommand: string, value?: string, more: object = {}) => run('watch', [watchCommand], { subcommand, database, ...value !== undefined && { value }, ...more });
+  const user = '678901234567890123';
+
+  const { sent, text } = await watch('add', 'ksp:MechJeb2');
+  assert.deepEqual(sent.map(({ method }) => method), ['dm', 'editReply']);
+  assert.match(text, /You now watch \*\*MechJeb2\*\*/);
+  assert.deepEqual(database.watches(user), [{ userId: user, game: 'ksp', modId: 'MechJeb2', version: '1:2.0', broken: false }]);
+
+  assert.match((await watch('add', 'mechjeb2')).text, /already watch/);
+  const second = await watch('add', 'NearFutureSolar', { catalogFails: true });
+  assert.deepEqual(second.sent.map(({ method }) => method), ['editReply']);
+  assert.match(second.text, /can not update it right now/);
+  assert.match((await watch('add', 'zzz')).text, /could not find/);
+  assert.match((await watch('list')).text, /2 of at most 25.*MechJeb2.*NearFutureSolar/);
+  assert.deepEqual((await watch('remove', 'near', { typing: true })).sent[0]?.payload, [{ name: 'NearFutureSolar', value: 'ksp:NearFutureSolar' }]);
+
+  assert.match((await watch('remove', 'mechjeb2')).text, /no longer watch \*\*MechJeb2/);
+  assert.match((await watch('remove', 'MechJeb2')).text, /don't watch that mod/);
+  await watch('clear');
+  assert.deepEqual(database.allWatches(), []);
+
+  for (let i = 0; i < 25; i++) database.addWatch({ userId: user, game: 'ksp', modId: `Mod${i}`, version: undefined, broken: false });
+  assert.match((await watch('add', 'MechJeb2')).text, /at most 25/);
+  database.close();
+});
+
+test('/watch stores nothing if the user can not be reached, or on other servers', async () => {
+  const database = new Database(':memory:');
+  const refused = new DiscordAPIError({ code: 50007, message: 'Cannot send messages to this user' }, 50007, 403, 'POST', '', {});
+  const { text } = await run('watch', [watchCommand], { subcommand: 'add', value: 'MechJeb2', database, userSend: async () => { throw refused; } });
+  assert.match(text, /could not send you a direct message/);
+
+  assert.match((await run('watch', [watchCommand], { subcommand: 'add', value: 'MechJeb2', database, guildId: OTHER })).text, /only available on the CKAN server/);
+  assert.deepEqual(database.allWatches(), []);
+  database.close();
 });
